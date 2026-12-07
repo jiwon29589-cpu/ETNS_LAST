@@ -1,0 +1,16 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}공고문 텍스트 분석{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">공고문·게시글 텍스트 분석</h1>
+<div class="page-sub mb-3"><span class="badge text-bg-dark">규칙 기반 추출 (AI 미사용)</span> 붙여넣은 텍스트에서 공고번호·기관·예산·인원·기간·마감일·자격·과업을 정규표현식으로 추출해 등록 폼을 채웁니다. URL 자동 수집은 2단계 범위입니다.</div>
+<form method="post" class="card card-body">{{ M.csrf() }}
+  <div class="row g-2 mb-2">
+    <div class="col-md-2"><select class="form-select form-select-sm" name="bo_type">{% for k, v in C.BO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if bo_type == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select class="form-select form-select-sm" name="source_channel">{% for k, v in C.CHANNELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-7"><input class="form-control form-control-sm" name="source_url" placeholder="원문 URL (선택, https://)"></div>
+  </div>
+  <textarea class="form-control" name="text" rows="16" placeholder="공고문 또는 채용 게시글 본문을 붙여넣으세요. 개인정보는 넣지 마세요.">{{ text }}</textarea>
+  <div class="mt-2"><button class="btn btn-navy">분석해서 등록 폼 채우기</button></div>
+</form>
+{% endblock %}

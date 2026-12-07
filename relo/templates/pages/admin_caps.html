@@ -1,0 +1,15 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}자사 역량{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">자사 역량 DB</h1>
+<div class="page-sub mb-3">BTG 참가 자격 검토 시 증빙 후보로 제시됩니다. 충족 확정은 담당자가 합니다.</div>
+<form method="post" class="card card-body mb-3">{{ M.csrf() }}<div class="row g-2">
+<div class="col-md-2"><select class="form-select form-select-sm" name="category">{% for k, v in C.CAPABILITY_CATEGORIES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+<div class="col-md-3"><input class="form-control form-control-sm" name="name" placeholder="역량명"></div>
+<div class="col-md-4"><input class="form-control form-control-sm" name="detail" placeholder="상세"></div>
+<div class="col-md-2"><input type="date" class="form-control form-control-sm" name="evidence_date"></div>
+<div class="col-md-1"><button class="btn btn-sm btn-navy w-100">추가</button></div></div></form>
+<div class="card"><table class="table"><tbody>{% for r in rows %}<tr class="{{ 'text-muted' if not r.is_active }}"><td>{{ C.CAPABILITY_CATEGORIES.get(r.category) }}</td><td>{{ r.name }}</td><td class="small">{{ r.detail or '' }}</td><td class="small">증빙 {{ r.evidence_date or '-' }}</td>
+<td><form method="post">{{ M.csrf() }}<input type="hidden" name="toggle" value="{{ r.id }}"><button class="btn btn-sm btn-outline-secondary">{{ '비활성' if r.is_active else '활성' }}</button></form></td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

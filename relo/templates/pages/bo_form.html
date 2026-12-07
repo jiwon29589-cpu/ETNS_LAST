@@ -1,26 +1,74 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}BO 수동 등록{% endblock %}
+{% block title %}BO {{ '등록' if mode == 'new' else '수정' }}{% endblock %}
 {% block content %}
-<h1 class="page-title mb-1">BO 수동 등록</h1>
-<div class="page-sub mb-3">이미 등록된 기업(사업자번호 또는 정규화 기업명 일치)이면 신호가 기존 고객사 이력에 자동 통합됩니다.</div>
-<form method="post" class="card"><div class="card-body">{{ M.csrf() }}
-  <div class="row g-3">
-    <div class="col-md-5"><label class="form-label">기업명 *</label><input class="form-control" name="name" value="{{ fm.get('name','') }}" required></div>
-    <div class="col-md-3"><label class="form-label">사업자등록번호</label><input class="form-control" name="biz_reg_no" value="{{ fm.get('biz_reg_no','') }}" placeholder="000-00-00000"></div>
-    <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select" name="industry">{% for i in industries %}<option>{{ i }}</option>{% endfor %}</select></div>
-    <div class="col-md-2"><label class="form-label">기업 규모</label><select class="form-select" name="size">{% for s in sizes %}<option>{{ s }}</option>{% endfor %}</select></div>
-    <div class="col-md-3"><label class="form-label">수요 유형</label><select class="form-select" name="signal_type">{% for k, v in C.SIGNAL_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
-    <div class="col-md-3"><label class="form-label">서비스 방향</label><select class="form-select" name="direction">{% for k, v in C.DIRECTIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
-    <div class="col-md-2"><label class="form-label">예상 지원 인원</label><input type="number" min="0" class="form-control" name="expected_headcount" value="{{ fm.get('expected_headcount','') }}"></div>
-    <div class="col-md-2"><label class="form-label">예정 시점</label><input type="date" class="form-control" name="expected_date"></div>
-    <div class="col-md-2"><label class="form-label">본사 국가</label><input class="form-control" name="origin_country" value="{{ fm.get('origin_country','') }}"></div>
-    <div class="col-md-6"><label class="form-label">수요 신호 제목</label><input class="form-control" name="title" value="{{ fm.get('title','') }}"></div>
-    <div class="col-md-3"><label class="form-label">정보 출처</label><input class="form-control" name="source_name" value="{{ fm.get('source_name','') }}" placeholder="예: 채용 사이트, 뉴스"></div>
-    <div class="col-md-3"><label class="form-label">출처 URL</label><input class="form-control" name="source_url" value="{{ fm.get('source_url','') }}"></div>
-    <div class="col-md-9"><label class="form-label">수요 발생 배경</label><textarea class="form-control" name="background" rows="3">{{ fm.get('background','') }}</textarea></div>
-    <div class="col-md-3"><label class="form-label">담당자</label><select class="form-select" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == me.uid }}>{{ u.name }}</option>{% endfor %}</select></div>
-    <div class="col-12"><label class="form-label">메모</label><input class="form-control" name="memo" value="{{ fm.get('memo','') }}"><div class="small-muted mt-1">개인 연락처·성명 등 개인정보는 입력하지 마세요.</div></div>
+<h1 class="page-title mb-1">{{ C.BO_TYPES[bo_type] }} {{ '등록' if mode == 'new' else '수정 — ' ~ b.bo_code }}</h1>
+<div class="page-sub mb-3">모르는 인원·예산·기간은 비워 두면 '확인 필요'로 표시됩니다 (0으로 처리하지 않음). 기업 단위 정보만 입력하세요.</div>
+{% if parsed is defined %}<div class="alert alert-info py-2"><span class="badge text-bg-dark">규칙 기반 추출 (AI 미사용)</span> 공고문에서 {{ parsed|length }}개 항목을 찾았습니다. 추출 근거:
+  <ul class="mb-0 small">{% for k, v in parsed.items() %}<li><b>{{ k }}</b>: {{ v }}</li>{% endfor %}</ul>
+  {% if negated %}<div class="small text-danger">부정 표현이 있어 수요 근거에서 제외한 키워드: {{ negated|join(', ') }}</div>{% endif %}</div>{% endif %}
+{% if dups %}<div class="alert alert-warning"><b>중복 의심 BO가 있습니다.</b>
+  <ul class="mb-1">{% for d in dups %}<li><a href="/bo/{{ d.id }}" target="_blank">{{ d.bo_code }}</a> {{ d.client_name }} · {{ d.title }} (유사도 {{ d.similarity }})</li>{% endfor %}</ul>
+  그래도 등록하려면 아래 '중복 확인 후 등록'을 체크하세요.</div>{% endif %}
+<form method="post" action="{{ '/bo/new' if mode == 'new' else '/bo/' ~ b.id ~ '/edit' }}">{{ M.csrf() }}
+<input type="hidden" name="bo_type" value="{{ bo_type }}">
+<div class="card mb-3"><div class="card-header">공통 정보</div><div class="card-body row g-2">
+  {% if bo_type == 'FOLLOWUP' and mode == 'new' %}
+  <div class="col-md-6"><label class="form-label">기존 계약</label><select class="form-select form-select-sm" name="contract_id"><option value="">선택</option>{% for c in contracts %}<option value="{{ c.id }}" {{ 'selected' if b.contract_id == c.id }}>{{ c.contract_code }} {{ c.client_name }} · {{ c.title }}</option>{% endfor %}</select></div>
+  <div class="col-md-6"><label class="form-label">후속 유형</label><select class="form-select form-select-sm" name="followup_kind">{% for k, v in C.FOLLOWUP_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if b.followup_kind == k }}>{{ v }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <div class="col-md-4"><label class="form-label">고객사·기관명 *</label><input class="form-control form-control-sm" name="client_name" value="{{ b.client_name or '' }}" {{ 'readonly' if mode == 'edit' }}></div>
+  <div class="col-md-8"><label class="form-label">사업명(BO 제목) *</label><input class="form-control form-control-sm" name="title" value="{{ b.title or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">발굴 경로</label><select class="form-select form-select-sm" name="source_channel">{% for k, v in channels.items() %}<option value="{{ k }}" {{ 'selected' if b.source_channel == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-5"><label class="form-label">출처 URL</label><input class="form-control form-control-sm" name="source_url" value="{{ b.source_url or '' }}" placeholder="https://"></div>
+  <div class="col-md-2"><label class="form-label">행사명(오프라인)</label><input class="form-control form-control-sm" name="source_event" value="{{ b.source_event or '' }}"></div>
+  <div class="col-md-2"><label class="form-label">발굴일</label><input type="date" class="form-control form-control-sm" name="discovered_at" value="{{ b.discovered_at or '' }}"></div>
+  {% if mode == 'new' %}
+  <div class="col-md-3"><label class="form-label">산업군</label><input class="form-control form-control-sm" name="industry" value="{{ b.industry or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">기업 규모</label><input class="form-control form-control-sm" name="size" value="{{ b.size or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">국가</label><input class="form-control form-control-sm" name="country" value="{{ b.country or '' }}"></div>
+  {% endif %}
+  <div class="col-md-3"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if b.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}</select></div>
+  <div class="col-12"><label class="form-label">지원 대상</label><div>{% for t in C.TARGET_GROUPS %}<label class="me-3 small"><input type="checkbox" name="target_groups" value="{{ t }}" {{ 'checked' if t in (b.target_groups or []) }}> {{ t }}</label>{% endfor %}</div></div>
+  {% for f, c, lbl in [('headcount','headcount_conf','예상 인원(명)'), ('period_months','period_conf','기간(개월)'), ('budget','budget_conf','예산(원, 공고 예산은 매출 아님)')] %}
+  <div class="col-md-4"><label class="form-label">{{ lbl }}</label><div class="input-group input-group-sm"><input class="form-control" name="{{ f }}" value="{{ b[f] if b[f] is not none else '' }}" placeholder="확인 필요"><select class="form-select" name="{{ c }}" style="max-width:110px">{% for k, v in C.CONF_LEVEL.items() %}<option value="{{ k }}" {{ 'selected' if b[c] == k }}>{{ v }}</option>{% endfor %}</select></div></div>
+  {% endfor %}
+  <div class="col-md-4"><label class="form-label">입국·시작 시기</label><input class="form-control form-control-sm" name="entry_period" value="{{ b.entry_period or '' }}"></div>
+  <div class="col-md-4"><label class="form-label">후속 연락일</label><input type="date" class="form-control form-control-sm" name="follow_up_date" value="{{ b.follow_up_date or '' }}"></div>
+  <div class="col-md-4"><label class="form-label">키워드 (쉼표 구분)</label><input class="form-control form-control-sm" name="keywords" value="{{ (b.keywords or [])|join(', ') }}"></div>
+  <div class="col-md-6"><label class="form-label">사업 목적</label><textarea class="form-control form-control-sm" name="purpose" rows="2">{{ b.purpose or '' }}</textarea></div>
+  <div class="col-md-6"><label class="form-label">요구사항</label><textarea class="form-control form-control-sm" name="requirements_text" rows="2">{{ b.requirements_text or '' }}</textarea></div>
+  <div class="col-md-6"><label class="form-label">발굴 근거(원문 발췌)</label><textarea class="form-control form-control-sm" name="evidence" rows="3">{{ b.evidence or '' }}</textarea></div>
+  <div class="col-md-6"><label class="form-label">상담 내용 요약</label><textarea class="form-control form-control-sm" name="consult_summary" rows="3">{{ b.consult_summary or '' }}</textarea></div>
+</div></div>
+{% if bo_type == 'BTG' %}
+<div class="card mb-3"><div class="card-header">BTG 공고 정보</div><div class="card-body row g-2">
+  <div class="col-md-3"><label class="form-label">공고번호</label><input class="form-control form-control-sm" name="notice_no" value="{{ b.notice_no or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">입찰 마감일 *</label><input type="date" class="form-control form-control-sm" name="deadline" value="{{ b.deadline or '' }}"></div>
+  <div class="col-md-3"><label class="form-label">공고 상태</label><select class="form-select form-select-sm" name="notice_status">{% for k, v in C.NOTICE_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if b.notice_status == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><label class="form-label">준비 소요일</label><input class="form-control form-control-sm" name="prep_days" value="{{ b.prep_days or '' }}"></div>
+  <div class="col-md-6"><label class="form-label">과업 내용 (줄 단위)</label><textarea class="form-control form-control-sm" name="task_summary" rows="4">{{ b.task_summary or '' }}</textarea></div>
+  <div class="col-md-3"><label class="form-label">평가 기준</label><textarea class="form-control form-control-sm" name="eval_criteria" rows="4">{{ b.eval_criteria or '' }}</textarea></div>
+  <div class="col-md-3"><label class="form-label">제출 서류·계약 방식</label><textarea class="form-control form-control-sm" name="submit_docs" rows="2">{{ b.submit_docs or '' }}</textarea><input class="form-control form-control-sm mt-1" name="contract_method" value="{{ b.contract_method or '' }}" placeholder="계약 방식"></div>
+  {% if mode == 'new' %}
+  <div class="col-12"><label class="form-label">참가 자격 조건 (충족 여부는 담당자가 증빙 확인 후 결정)</label>
+    <table class="table table-sm"><thead><tr><th>조건</th><th>구분</th><th>필수</th><th>상태</th><th>증빙</th></tr></thead><tbody>
+    {% set reqs = (b.requirements or []) + [{}, {}, {}] %}
+    {% for r in reqs %}<tr><td><input class="form-control form-control-sm" name="req_name" value="{{ r.name or '' }}"></td>
+      <td><select class="form-select form-select-sm" name="req_category">{% for k, v in C.REQ_CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if r.category == k }}>{{ v }}</option>{% endfor %}</select></td>
+      <td><input type="checkbox" name="req_required" value="{{ loop.index0 }}" checked></td>
+      <td><select class="form-select form-select-sm" name="req_status">{% for k, v in C.REQ_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if (r.status or 'UNKNOWN') == k }}>{{ v }}</option>{% endfor %}</select></td>
+      <td><input class="form-control form-control-sm" name="req_evidence" value="{{ r.evidence or '' }}"></td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+</div></div>
+{% endif %}
+<div class="card card-body">
+  {% if mode == 'edit' %}<input class="form-control form-control-sm mb-2" name="reason" placeholder="수정 사유 (필수)">{% endif %}
+  {% if dups %}<label class="mb-2"><input type="checkbox" name="confirm_dup" value="1"> 중복 확인 후 등록</label>{% endif %}
+  <div class="d-flex gap-2">
+    <button class="btn btn-navy" name="action" value="save">{{ '등록 및 분석 실행' if mode == 'new' else '저장 및 재분석' }}</button>
+    <button class="btn btn-outline-secondary" name="action" value="draft">임시 저장</button>
   </div>
-</div><div class="card-footer bg-white text-end"><a href="/bo/" class="btn btn-outline-secondary">취소</a> <button class="btn btn-navy">등록하고 점수 산정</button></div></form>
+</div>
+</form>
 {% endblock %}

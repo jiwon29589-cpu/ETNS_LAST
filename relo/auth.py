@@ -11,10 +11,11 @@ from .db import audit, commit, q1, update
 
 bp = Blueprint("auth", __name__)
 
-LEAD_ROLES = ("ADMIN", "SALES_LEAD")
-SALES_ROLES = ("ADMIN", "SALES_LEAD", "SALES")
-OPS_ROLES = ("ADMIN", "SALES_LEAD", "OPS")
-EDIT_ROLES = ("ADMIN", "SALES_LEAD", "SALES", "OPS")
+# PRD v2 9-2: 영업 작성자(SALES) · 검토자(SALES_LEAD) · 승인자(APPROVER) · 관리자(ADMIN)
+LEAD_ROLES = ("ADMIN", "SALES_LEAD")            # 검토자
+APPROVER_ROLES = ("ADMIN", "APPROVER")          # 승인자
+SALES_ROLES = ("ADMIN", "SALES_LEAD", "SALES")  # 작성자
+EDIT_ROLES = SALES_ROLES
 
 
 def current_user():
@@ -50,35 +51,18 @@ def has_role(*roles):
     return session.get("role") in roles
 
 
-def can_edit_client(client):
-    """영업 담당자는 본인 담당 또는 미배정 고객사만 수정할 수 있다."""
+def can_edit_bo(bo):
+    """BO 쓰기 권한: 관리자·팀장은 전체, 영업 담당자는 본인 담당 또는 미배정 BO만."""
     role = session.get("role")
     if role in LEAD_ROLES:
         return True
     if role == "SALES":
-        return client.get("owner_id") in (None, session.get("uid"))
+        return bo.get("owner_id") in (None, session.get("uid"))
     return False
 
 
-def require_client_write(client_id):
-    """고객사 단위 쓰기 권한 (PRD 4장): 팀장·관리자 전체, 영업은 담당·미배정 고객사,
-    운영은 본인이 운영 담당인 계약이 있는 고객사만."""
-    role = session.get("role")
-    if role in LEAD_ROLES:
-        return
-    client = q1("SELECT id, owner_id FROM client WHERE id = ?", (client_id,)) if client_id else None
-    if not client:
-        abort(403)
-    if role == "SALES" and client["owner_id"] in (None, session.get("uid")):
-        return
-    if role == "OPS" and q1("SELECT 1 FROM contract WHERE client_id = ? AND ops_owner_id = ? AND is_deleted = 0",
-                            (client_id, session.get("uid"))):
-        return
-    abort(403)
-
-
-def require_client_edit(client):
-    if not client or not can_edit_client(client):
+def require_bo_write(bo):
+    if not bo or not can_edit_bo(bo):
         abort(403)
 
 

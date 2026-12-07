@@ -1,90 +1,218 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}{{ c.name }} · BO{% endblock %}
+{% block title %}{{ b.bo_code }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+{% set ro = not editable %}
+<div class="d-flex justify-content-between align-items-start mb-2">
   <div>
-    <div class="small-muted"><a href="/bo/">BO Radar</a> / {{ c.client_code }}</div>
-    <h1 class="page-title">{{ M.grade(c.bo_grade) }} {{ c.name }}</h1>
-    <div class="page-sub">{{ c.industry }} · {{ c.size }} · {{ C.DIRECTIONS.get(c.direction) }} {% if c.origin_country %}· 본사 {{ c.origin_country }}{% endif %} · {{ M.bo_badge(c.bo_status) }} · {{ C.CLIENT_STATUS.get(c.status) }}</div>
+    <div class="small-muted">{{ b.bo_code }} · {{ C.BO_TYPES[b.bo_type] }}{% if b.is_virtual %} · <span class="badge text-bg-light border">가상 데이터</span>{% endif %}</div>
+    <h1 class="page-title">{{ b.client_name }} — {{ b.title }}</h1>
+    <div class="mt-1">{{ M.grade(b.grade) }} <b>{{ b.score }}</b>점 · 신뢰도 {{ b.confidence }}% · {{ M.rank(b.rank_status) }} · 단계 <b>{{ b.stage_label }}</b>
+      {% if b.d_day is not none %} · {{ '마감' if b.bo_type == 'BTG' else '계약 종료' }} {{ M.dday(b.d_day) }}{% endif %} · 담당 {{ b.owner_name or '미배정' }}
+      {% if b.status == 'DRAFT' %}<span class="badge text-bg-secondary">임시 저장</span>{% endif %}</div>
   </div>
-  <div class="d-flex gap-2">
-    <a class="btn btn-sm btn-outline-secondary" href="/clients/{{ c.id }}"><i class="bi bi-person-vcard"></i> 고객사 360°</a>
-    {% if c.status == 'PROSPECT' and can_edit_client(c) %}
-    <form method="post" action="/bo/{{ c.id }}/convert" data-confirm="영업 대상으로 전환하고 딜을 생성할까요?">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-arrow-right-circle"></i> 영업 전환</button></form>
-    {% endif %}
-  </div>
+  {% if editable %}<div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="/bo/{{ b.id }}/edit">정보 수정</a>
+    <form method="post" action="/bo/{{ b.id }}/analyze">{{ M.csrf() }}<input type="hidden" name="tab" value="{{ tab }}"><button class="btn btn-sm btn-navy"><i class="bi bi-arrow-clockwise"></i> 재분석</button></form>
+  </div>{% endif %}
 </div>
-{% if c.rebo_at %}
-<div class="alert alert-warning py-2 d-flex justify-content-between align-items-center"><span><i class="bi bi-arrow-return-right"></i> 기존 고객 후속 BO ({{ c.rebo_at }}): {{ c.rebo_note }}</span>
-  {% if can_edit_client(c) %}<form method="post" action="/bo/{{ c.id }}/rebo-done">{{ M.csrf() }}<button class="btn btn-sm btn-outline-dark">검토 완료</button></form>{% endif %}</div>
-{% endif %}
-{% if dups %}
-<div class="alert alert-warning py-2"><i class="bi bi-intersect"></i> 중복 후보:
-  {% for d in dups %}<a href="/bo/{{ d.other.id }}">{{ d.other.name }}</a> ({{ d.reason }}){{ ', ' if not loop.last }}{% endfor %} — <a href="/bo/duplicates">중복 관리에서 처리</a></div>
-{% endif %}
+<div class="alert alert-light border py-2 small"><b>다음 업무:</b>
+  {% for a in acts[:4] %}<a href="{{ a[2] }}" class="me-3 {{ 'text-danger' if a[3] }}">{{ loop.index }}. {{ a[1] }}</a>{% endfor %}</div>
+<ul class="nav nav-tabs mb-3">{% for k, lbl in tabs %}<li class="nav-item"><a class="nav-link {{ 'active' if tab == k }}" href="?tab={{ k }}">{{ lbl }}</a></li>{% endfor %}</ul>
+
+{% if tab == 'overview' %}
 <div class="row g-3">
+  <div class="col-lg-7"><div class="card"><div class="card-header">BO 정보</div><table class="table"><tbody>
+    <tr><th style="width:160px">발굴 경로</th><td>{{ b.channel_label }}{% if b.source_event %} · {{ b.source_event }}{% endif %}{% if b.source_url %} · <a href="{{ b.source_url }}" target="_blank" rel="noopener noreferrer">원문 <i class="bi bi-box-arrow-up-right"></i></a>{% endif %} · 발굴 {{ b.discovered_at or '-' }}</td></tr>
+    <tr><th>지원 대상</th><td>{{ (b.target_groups or [])|join(', ') or '확인 필요' }}</td></tr>
+    <tr><th>인원</th><td>{{ b.headcount if b.headcount is not none else '확인 필요' }} {{ M.conf(b.headcount_conf) }}</td></tr>
+    <tr><th>기간</th><td>{{ (b.period_months ~ '개월') if b.period_months is not none else '확인 필요' }} {{ M.conf(b.period_conf) }} {{ b.entry_period or '' }}</td></tr>
+    <tr><th>{{ '공고 예산(참고)' if b.bo_type == 'BTG' else '예산' }}</th><td>{{ b.budget|money }} {{ M.conf(b.budget_conf) }}{% if b.bo_type == 'BTG' %} <span class="small-muted">공고 예산은 릴로 예상 매출이 아닙니다</span>{% endif %}</td></tr>
+    <tr><th>키워드</th><td>{{ (b.keywords or [])|join(', ') or '-' }}</td></tr>
+    <tr><th>사업 목적</th><td class="pre">{{ b.purpose or '-' }}</td></tr>
+    <tr><th>요구사항</th><td class="pre">{{ b.requirements_text or '-' }}</td></tr>
+    {% if b.bo_type == 'BTG' %}<tr><th>공고</th><td>{{ b.notice_no or '-' }} · 마감 {{ b.deadline or '-' }} · {{ C.NOTICE_STATUS.get(b.notice_status, '-') }} · 준비 {{ b.prep_days or '-' }}일</td></tr>
+    <tr><th>과업</th><td class="pre">{{ b.task_summary or '-' }}</td></tr>{% endif %}
+    {% if contract %}<tr><th>기존 계약</th><td>{{ contract.contract_code }} · {{ contract.start_date }}~{{ contract.end_date }} · {{ contract.amount|won }} · {{ C.CONTRACT_STATUS.get(contract.status) }}{% if contract.end_reason %} · 종료 사유 {{ contract.end_reason }}{% endif %} · {{ C.FOLLOWUP_KINDS.get(b.followup_kind, '') }}</td></tr>{% endif %}
+    <tr><th>발굴 근거</th><td class="pre small">{{ b.evidence or '-' }}</td></tr>
+  </tbody></table></div></div>
   <div class="col-lg-5">
-    <div class="card mb-3">
-      <div class="card-header d-flex justify-content-between"><span>후보 점수 산정 근거 <span class="small-muted">(가설 산식)</span></span><span class="fs-5">{{ c.bo_score }}<span class="small-muted">/100 · 우선순위 {{ c.bo_priority }}</span></span></div>
-      <div class="card-body">
-        <div class="row text-center mb-3">
-          {% set names = C.BTB_SECTIONS %}
-          {% for k in ['S','F','U','A'] %}<div class="col"><div class="small-muted">{{ names[k] }}</div><div class="fw-bold fs-5">{{ sd.sections.get(k, 0) }}<span class="small-muted">/{{ sd.weights.get(k, '') if sd.weights else '' }}</span></div></div>{% endfor %}
-        </div>
-        <table class="table table-sm"><thead><tr><th>구분</th><th>항목</th><th>값</th><th class="text-end">점수</th></tr></thead><tbody>
-        {% for it in sd['items'] %}<tr><td>{{ names.get(it.group, it.group) }}</td><td>{{ it.label }}</td><td>{% if it.unverified %}<span class="badge text-bg-light border">미확인</span> {% endif %}{{ it.value }}</td><td class="text-end">{{ it.score }}/{{ it.max }}</td></tr>{% endfor %}
-        </tbody></table>
-        {% if sd.unverified %}<div class="alert alert-warning py-1 px-2 small mt-2 mb-0"><i class="bi bi-question-circle"></i> 정보 부족으로 미확인 상태인 항목: {{ sd.unverified|join(', ') }} — 담당자 확인 후 갱신하세요.</div>{% endif %}
-        <div class="mt-2"><strong class="small">추천 사유</strong><ul class="small mb-0">{% for r in sd.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>
-      </div>
-    </div>
-    {% if has_role('ADMIN','SALES_LEAD','SALES') %}
-    <div class="card mb-3"><div class="card-header">상태·담당자</div><div class="card-body">
-      <form method="post" action="/bo/{{ c.id }}/status" class="row g-2">{{ M.csrf() }}
-        <div class="col-6"><select class="form-select form-select-sm" name="bo_status">{% for k, v in C.BO_STATUS.items() if k != 'CONVERTED' %}<option value="{{ k }}" {{ 'selected' if c.bo_status == k }}>{{ v }}</option>{% endfor %}</select></div>
-        <div class="col-6">{% if has_role('ADMIN','SALES_LEAD') %}<select class="form-select form-select-sm" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}</select>
-          {% elif not c.owner_id %}<label class="small"><input type="checkbox" name="owner_id" value="1"> 내가 담당</label>{% else %}<div class="small pt-1">담당: {{ um.get(c.owner_id) }}</div>{% endif %}</div>
-        <div class="col-12"><button class="btn btn-sm btn-navy w-100" {{ 'disabled' if not can_edit_client(c) }}>저장</button><div class="small-muted mt-1">'적격'으로 변경하면 첫 접촉 메일 업무가 자동 생성됩니다.</div></div>
-      </form>
+    <div class="card mb-3"><div class="card-header">영업 단계</div><div class="card-body">
+      {% if editable %}<form method="post" action="/bo/{{ b.id }}/stage" class="d-flex gap-2">{{ M.csrf() }}
+        <select class="form-select form-select-sm" name="stage">{% for k, v in C.STAGES[b.bo_type] %}<option value="{{ k }}" {{ 'selected' if b.stage == k }}>{{ v }}</option>{% endfor %}</select>
+        <input class="form-control form-control-sm" name="reason" placeholder="사유 (종료 시 필수)"><button class="btn btn-sm btn-navy text-nowrap">변경</button></form>
+      {% else %}{{ b.stage_label }}{% endif %}
+      {% if b.result %}<div class="mt-2 small">결과: {{ C.RESULTS.get(b.result) }} — {{ b.result_reason or '' }}</div>{% endif %}
     </div></div>
-    <div class="card"><div class="card-header">기업 정보 수정</div><div class="card-body">
-      <form method="post" action="/bo/{{ c.id }}/edit" class="row g-2">{{ M.csrf() }}
-        <div class="col-12"><label class="form-label">기업명</label><input class="form-control form-control-sm" name="name" value="{{ c.name }}"></div>
-        <div class="col-6"><label class="form-label">사업자등록번호</label><input class="form-control form-control-sm" name="biz_reg_no" value="{{ c.biz_reg_no or '' }}"></div>
-        <div class="col-6"><label class="form-label">본사 국가</label><input class="form-control form-control-sm" name="origin_country" value="{{ c.origin_country or '' }}"></div>
-        <div class="col-6"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry">{% for i in industries %}<option {{ 'selected' if c.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
-        <div class="col-6"><label class="form-label">기업 규모</label><select class="form-select form-select-sm" name="size">{% for s in sizes %}<option {{ 'selected' if c.size == s }}>{{ s }}</option>{% endfor %}</select></div>
-        <div class="col-6"><label class="form-label">서비스 방향</label><select class="form-select form-select-sm" name="direction">{% for k, v in C.DIRECTIONS.items() %}<option value="{{ k }}" {{ 'selected' if c.direction == k }}>{{ v }}</option>{% endfor %}</select></div>
-        <div class="col-6"><label class="form-label">거래 이력</label><select class="form-select form-select-sm" name="past_customer"><option value="0">신규 개척</option><option value="1" {{ 'selected' if c.past_customer }}>과거 거래 후 휴면</option></select></div>
-        <div class="col-12"><label class="form-label">메모</label><textarea class="form-control form-control-sm" name="memo" rows="2">{{ c.memo or '' }}</textarea></div>
-        <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100" {{ 'disabled' if not can_edit_client(c) }}>저장 후 점수 재계산</button></div>
-      </form>
+    <div class="card mb-3"><div class="card-header">평가 요약</div><div class="card-body small">
+      {% for i in b.sd.get('items', []) %}<div class="d-flex justify-content-between"><span>{{ i.label }} {% if not i.known %}<span class="badge text-bg-warning">잠정</span>{% endif %}</span><span>{{ i.points }} / {{ i.max|int }}</span></div>{% endfor %}
+      {% if b.sd.get('hold') %}<div class="text-warning-emphasis mt-2">보류 사유: {{ b.sd.hold|join(' / ') }}</div>{% endif %}
+      {% if b.sd.get('exclude') %}<div class="text-danger mt-1">제외 사유: {{ b.sd.exclude|join(' / ') }}</div>{% endif %}
+      {% if b.sd.get('checks') %}<div class="mt-1">확인 필요: {{ b.sd.checks|join(', ') }}</div>{% endif %}
     </div></div>
-    {% endif %}
-  </div>
-  <div class="col-lg-7">
-    <div class="card mb-3"><div class="card-header">수요 신호 ({{ signals|length }}건)</div>
-      <div class="list-group list-group-flush">
-      {% for s in signals %}
-        <div class="list-group-item">
-          <div class="d-flex justify-content-between"><span class="badge text-bg-primary">{{ C.SIGNAL_TYPES.get(s.signal_type) }}</span><span class="small-muted">{{ s.collected_at }} · {{ s.source_name }}</span></div>
-          <div class="fw-semibold mt-1">{{ s.title }}</div>
-          <div class="small">{{ s.background }}</div>
-          <div class="small-muted mt-1">예상 지원 인원 {{ s.expected_headcount or '미확인' }}{{ '명' if s.expected_headcount }} · 예정 {{ s.expected_date or '미확인' }} {% if s.source_url %}· <a href="{{ s.source_url }}" target="_blank" rel="noopener">출처</a>{% endif %}</div>
-          <div class="small mt-1"><i class="bi bi-signpost-split"></i> 추천 접근: {{ s.approach[0] }} {% for m in s.approach[1] %}<span class="mod-chip">{{ m }}</span>{% endfor %}</div>
-          <div class="d-flex justify-content-between align-items-center mt-1 small">
-            {% if s.verified %}<span class="text-success"><i class="bi bi-patch-check-fill"></i> 출처 확인 {{ s.verified_at }}</span>
-            {% else %}<span class="text-warning-emphasis"><i class="bi bi-question-circle"></i> 출처 미확인{% if s.verified_at %} (확인일 {{ s.verified_at }} 경과){% endif %}</span>{% endif %}
-            {% if has_role('ADMIN','SALES_LEAD','SALES') and can_edit_client(c) %}<form method="post" action="/bo/signals/{{ s.id }}/verify">{{ M.csrf() }}<button class="btn btn-sm btn-outline-success py-0">출처 확인함</button></form>{% endif %}
-          </div>
-        </div>
-      {% endfor %}
-      </div>
-    </div>
-    <div class="card"><div class="card-header">발굴·통합 이력</div><div class="card-body">
-      <ul class="timeline">{% for h in history %}<li><i class="bi bi-dot"></i><div>{{ h.detail }}</div><div class="meta">{{ h.at }} · {{ h.user_name or '시스템' }}</div></li>{% else %}<li>이력이 없습니다.</li>{% endfor %}</ul>
-    </div></div>
+    <div class="card"><div class="card-header">출처 이력</div><ul class="list-group list-group-flush small">
+      {% for s in sources %}<li class="list-group-item">{{ C.CHANNELS.get(s.channel, s.channel) }} {{ s.event_name or '' }} {% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">링크</a>{% endif %} · {{ s.found_at or '' }}</li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
   </div>
 </div>
+
+{% elif tab == 'fit' %}
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card mb-3"><div class="card-header">유형별 평가 ({{ C.BO_TYPES[b.bo_type] }}) · 규칙 v{{ b.rule_version }}</div>
+    <table class="table"><thead><tr><th>항목</th><th>점수</th><th>배점</th><th>근거</th></tr></thead><tbody>
+    {% for i in b.sd.get('items', []) %}<tr><td>{{ i.label }}</td><td>{{ i.points }}{% if not i.known %} <span class="badge text-bg-warning">잠정</span>{% endif %}</td><td>{{ i.max|int }}</td><td class="small">{{ i.note }}</td></tr>{% endfor %}
+    <tr><th>합계</th><th>{{ b.sd.get('base') }}</th><th>100</th><td class="small">수동 조정 {{ b.manual_adjust or 0 }}점{% if b.adjust_reason %} ({{ b.adjust_reason }}){% endif %} → 최종 {{ b.score }}점 · 신뢰도 {{ b.confidence }}%</td></tr>
+    </tbody></table></div>
+    {% if editable %}<form method="post" action="/bo/{{ b.id }}/adjust" class="card card-body mb-3">{{ M.csrf() }}
+      <div class="small mb-1">수동 점수 조정 (원래 점수와 사유가 함께 기록됨)</div>
+      <div class="d-flex gap-2"><input class="form-control form-control-sm" name="delta" placeholder="-20 ~ +20" style="width:110px"><input class="form-control form-control-sm" name="reason" placeholder="조정 사유 (필수)"><button class="btn btn-sm btn-outline-secondary text-nowrap">조정</button></div></form>{% endif %}
+    <div class="card"><div class="card-header">점수 이력</div><table class="table table-sm"><tbody>
+      {% for h in hist %}<tr><td class="small">{{ h.at }}</td><td>{{ h.score }} ({{ h.grade }})</td><td>{{ C.RANK_STATUS.get(h.rank_status) }}</td><td class="small">v{{ h.rule_version }} · {{ h.reason }}</td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+  </div>
+  <div class="col-lg-6">
+  {% if b.bo_type == 'BTG' %}
+    <form method="post" action="/bo/{{ b.id }}/requirements" class="card mb-3">{{ M.csrf() }}<div class="card-header d-flex justify-content-between">참가 자격 확인 <span class="small-muted">충족은 증빙 확인 후 담당자가 결정</span></div>
+      <table class="table table-sm"><thead><tr><th>조건</th><th>구분</th><th>필수</th><th>상태</th><th>증빙·근거</th></tr></thead><tbody>
+      {% for r in reqs + [{}, {}] %}<tr><input type="hidden" name="req_id" value="{{ r.id or '' }}">
+        <td><input class="form-control form-control-sm" name="req_name" value="{{ r.name or '' }}" {{ 'readonly' if ro }}></td>
+        <td><select class="form-select form-select-sm" name="req_category">{% for k, v in C.REQ_CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if r.category == k }}>{{ v }}</option>{% endfor %}</select></td>
+        <td><input type="checkbox" name="req_required" value="{{ loop.index0 }}" {{ 'checked' if r.required or not r.id }}></td>
+        <td><select class="form-select form-select-sm text-bg-{{ C.REQ_COLOR.get(r.status or 'UNKNOWN') }}" name="req_status">{% for k, v in C.REQ_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if (r.status or 'UNKNOWN') == k }}>{{ v }}</option>{% endfor %}</select></td>
+        <td><input class="form-control form-control-sm" name="req_evidence" value="{{ r.evidence or '' }}">{% if r.checker %}<div class="small-muted">{{ r.checker }} · {{ r.checked_at }}</div>{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      {% if editable %}<div class="card-footer bg-white d-flex gap-2"><button class="btn btn-sm btn-navy">확인 결과 저장</button></div>{% endif %}
+    </form>
+    {% if editable %}<form method="post" action="/bo/{{ b.id }}/requirements/match" class="mb-3">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary">자사 역량 DB에서 증빙 후보 찾기</button></form>{% endif %}
+    <div class="card"><div class="card-header">과업 대응표</div><table class="table table-sm"><thead><tr><th>요구 과업</th><th>판단</th><th>근거</th></tr></thead><tbody>
+      {% for t in tm %}<tr><td class="small">{{ t.req }}</td><td>{{ t.status }}</td><td class="small">{{ t.why }}</td></tr>{% else %}<tr><td class="empty" colspan="3">과업 내용 미입력</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}
+    <div class="card card-body small">
+      <div>탐지된 수요 키워드: {{ b.sd.get('found', [])|join(', ') or '없음' }}</div>
+      {% if b.sd.get('negated') %}<div class="text-danger">부정 표현으로 제외: {{ b.sd.negated|join(', ') }}</div>{% endif %}
+      <div class="mt-2">보류: {{ b.sd.get('hold', [])|join(' / ') or '없음' }}</div>
+      <div>확인 필요: {{ b.sd.get('checks', [])|join(', ') or '없음' }}</div>
+    </div>
+  {% endif %}
+  </div>
+</div>
+
+{% elif tab == 'curation' %}
+<div class="d-flex justify-content-between mb-2"><div class="small-muted">추천은 규칙 기반입니다. 수동 조정한 모듈은 재계산 시 유지됩니다.</div>
+{% if editable %}<form method="post" action="/bo/{{ b.id }}/curation">{{ M.csrf() }}<input type="hidden" name="action" value="recompute"><button class="btn btn-sm btn-outline-secondary">추천 재계산</button></form>{% endif %}</div>
+<div class="card mb-3"><table class="table"><thead><tr><th>서비스</th><th>구분</th><th>근거</th><th>인원·기간·수량</th>{% if editable %}<th>조정 (사유 필수)</th>{% endif %}</tr></thead><tbody>
+{% for r in recs %}<tr><td>{{ r.module_name }}<div class="small-muted">{{ r.scope or '' }}</div></td>
+  <td><span class="badge text-bg-{{ C.REC_COLOR[r.level] }}">{{ C.REC_LEVELS[r.level] }}</span>{% if r.is_manual %} <span class="badge text-bg-light border">수동</span>{% endif %}</td>
+  <td class="small">{{ r.rationale or '' }}{% if r.change_reason %}<div class="text-primary">조정 사유: {{ r.change_reason }}</div>{% endif %}</td>
+  <td class="small">{{ r.headcount if r.headcount is not none else '확인 필요' }}명 · {{ r.months or '-' }}개월 · {{ r.qty or '-' }}</td>
+  {% if editable %}<td><form method="post" action="/bo/{{ b.id }}/curation" class="d-flex gap-1">{{ M.csrf() }}<input type="hidden" name="module_code" value="{{ r.module_code }}">
+    <select class="form-select form-select-sm" name="level" style="width:100px">{% for k, v in C.REC_LEVELS.items() %}<option value="{{ k }}" {{ 'selected' if r.level == k }}>{{ v }}</option>{% endfor %}</select>
+    <input class="form-control form-control-sm" name="headcount" value="{{ r.headcount or '' }}" style="width:60px" placeholder="인원">
+    <input class="form-control form-control-sm" name="months" value="{{ r.months or '' }}" style="width:55px" placeholder="월">
+    <input class="form-control form-control-sm" name="reason" placeholder="사유"><button class="btn btn-sm btn-outline-primary">적용</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="5" class="empty">추천 결과가 없습니다.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="row g-3">{% for k, name, codes, desc in packages %}<div class="col-md-4"><div class="card h-100"><div class="card-header">{{ name }}</div><div class="card-body small">{{ desc }}<div class="mt-2">{% for c in codes %}<span class="badge text-bg-light border me-1">{{ mods[c].name if c in mods else c }}</span>{% endfor %}</div></div></div></div>{% endfor %}</div>
+{% if tm %}<div class="card mt-3"><div class="card-header">BTG 과업 대응표</div><table class="table table-sm"><thead><tr><th>요구 과업</th><th>판단</th><th>근거</th><th>산출물</th></tr></thead><tbody>
+{% for t in tm %}<tr><td>{{ t.req }}</td><td>{{ t.status }}</td><td class="small">{{ t.why }}</td><td class="small">{{ t.output }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+
+{% elif tab == 'biz' %}
+{% if b.bo_type != 'BTG' %}
+<form method="post" action="/bo/{{ b.id }}/estimate" class="card mb-3">{{ M.csrf() }}
+  <div class="card-header d-flex justify-content-between">예상 견적 {% if est %}v{{ est.version }} · 유효기간 {{ est.valid_until }}{% if est.expired %} <span class="badge text-bg-danger">만료</span>{% endif %}{% endif %}<span class="small-muted">단가 미확정·수량 미입력 항목은 0원이 아니라 '확인 필요'</span></div>
+  <table class="table table-sm"><thead><tr><th>서비스</th><th>과금 단위</th><th>단가</th><th>인원</th><th>개월</th><th>건·횟수</th><th>금액</th><th>삭제</th></tr></thead><tbody>
+  {% for ln in lines %}<tr><input type="hidden" name="module_code" value="{{ ln.module_code }}">
+    <td>{{ ln.module_name }}{% if ln.virtual_price %} <span class="badge text-bg-light border">가상 단가</span>{% endif %}</td><td>{{ ln.unit_label }}</td>
+    <td><input class="form-control form-control-sm" name="unit_price" value="{{ ln.unit_price if ln.unit_price is not none else '' }}" placeholder="확인 필요"></td>
+    <td><input class="form-control form-control-sm" name="headcount" value="{{ ln.headcount if ln.headcount is not none else '' }}"></td>
+    <td><input class="form-control form-control-sm" name="months" value="{{ ln.months if ln.months is not none else '' }}"></td>
+    <td><input class="form-control form-control-sm" name="qty" value="{{ ln.qty if ln.qty is not none else '' }}"></td>
+    <td>{% if ln.amount is none %}<span class="text-warning-emphasis">{{ ln.missing }}</span>{% else %}{{ ln.amount|won }}{% endif %}</td>
+    <td><input type="checkbox" name="remove" value="{{ loop.index0 }}"></td></tr>{% endfor %}
+  </tbody></table>
+  <div class="card-body row g-2 small">
+    <div class="col-md-3"><select class="form-select form-select-sm" name="add_module"><option value="">+ 서비스 추가</option>{% for c, m in mods.items() %}<option value="{{ c }}">{{ m.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><div class="input-group input-group-sm"><span class="input-group-text">할인</span><input class="form-control" name="discount_rate" value="{{ ((est.discount_rate or 0) * 100)|round(1) if est else 0 }}"><span class="input-group-text">%</span></div></div>
+    <div class="col-md-2"><label><input type="checkbox" name="vat_applied" value="1" {{ 'checked' if not est or est.vat_applied }}> 부가세 적용</label></div>
+    <div class="col-md-5"><input class="form-control form-control-sm" name="note" placeholder="변경 메모"></div>
+    {% if est %}<div class="col-12">소계 {{ est.subtotal|won }} · 할인 {{ est.discount_amount|won }} · <b>공급가액 {{ est.supply_amount|won }}</b> · 부가세 {{ est.vat|won }} · 합계 {{ est.total|won }}{% if est.unconfirmed_count %} · <span class="text-danger">확인 필요 {{ est.unconfirmed_count }}건 → 예상 매출 미확정</span>{% endif %}</div>{% endif %}
+  </div>
+  {% if editable %}<div class="card-footer bg-white"><button class="btn btn-sm btn-navy">새 견적 버전으로 저장</button></div>{% endif %}
+</form>
+{% endif %}
+<form method="post" action="/bo/{{ b.id }}/biz" class="card mb-3">{{ M.csrf() }}<div class="card-header">사업성 (원가·성사 확률){% if not costs_saved %} <span class="badge text-bg-light border">가상 원가 초안 — 저장 전</span>{% endif %}</div>
+  <div class="card-body row g-2">
+    {% if b.bo_type == 'BTG' %}<div class="col-md-4"><label class="form-label">예상 제안 금액 (릴로 매출, 부가세 제외)</label><input class="form-control form-control-sm" name="proposal_amount" value="{{ b.proposal_amount or '' }}" placeholder="확인 필요"></div>{% endif %}
+    <div class="col-md-4"><label class="form-label">성사 확률 % (담당자 입력 — 점수로 자동 환산하지 않음)</label><input class="form-control form-control-sm" name="win_prob" value="{{ b.win_prob if b.win_prob is not none else '' }}"></div>
+  </div>
+  <table class="table table-sm"><thead><tr><th>구분</th><th>원가 항목</th><th>금액</th><th>투입 시간</th></tr></thead><tbody>
+  {% for r in costs + [{}] %}<tr><td><select class="form-select form-select-sm" name="cost_category">{% for k, v in C.COST_CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if r.category == k }}>{{ v }}</option>{% endfor %}</select></td>
+    <td><input class="form-control form-control-sm" name="cost_name" value="{{ r.name or '' }}"></td>
+    <td><input class="form-control form-control-sm" name="cost_amount" value="{{ r.amount if r.amount is not none else '' }}" placeholder="미확정"></td>
+    <td><input class="form-control form-control-sm" name="cost_hours" value="{{ r.hours if r.hours is not none else '' }}"></td></tr>{% endfor %}
+  </tbody></table>
+  {% if editable %}<div class="card-footer bg-white"><button class="btn btn-sm btn-navy">사업성 저장</button></div>{% endif %}
+</form>
+<div class="row g-3">
+  <div class="col-md-5"><div class="card"><div class="card-header">분석 결과</div><table class="table table-sm"><tbody>
+    <tr><th>예상 매출(부가세 제외)</th><td>{{ a.revenue|money }}</td></tr>
+    <tr><th>예상 원가</th><td>{{ a.cost|money }}</td></tr>
+    <tr><th>영업이익 · 이익률</th><td>{% if a.margin is not none %}{{ a.profit|won }} · {{ a.margin }}%{% else %}<span class="text-warning-emphasis">산정 불가</span> <span class="small">{{ a.note }}</span>{% endif %}</td></tr>
+    <tr><th>투입 시간</th><td>{{ a.hours or '확인 필요' }}</td></tr>
+    <tr><th>가중 예상 매출</th><td>{{ a.weighted|money if a.weighted is not none else '성사 확률 미입력' }}</td></tr>
+    <tr><th>타 사업부 연계 매출(별도)</th><td>{{ a.cross_revenue|won }}</td></tr>
+  </tbody></table></div></div>
+  <div class="col-md-7"><form method="post" action="/bo/{{ b.id }}/scenario" class="card">{{ M.csrf() }}<div class="card-header">시나리오 비교</div><table class="table table-sm"><thead><tr><th></th><th>인원</th><th>개월</th><th>매출</th><th>비용</th><th>시간</th><th>이익률</th></tr></thead><tbody>
+    {% for s in scen %}<tr><td>{{ C.SCENARIOS[s.scenario] }}{% if not s.saved %} <span class="small-muted">(계산)</span>{% endif %}</td>
+      {% for f in ['headcount','months','revenue','cost','hours'] %}<td><input class="form-control form-control-sm" name="{{ s.scenario }}_{{ f }}" value="{{ s[f] if s[f] is not none else '' }}"></td>{% endfor %}
+      <td>{{ (s.margin ~ '%') if s.margin is not none else '산정 불가' }}</td></tr>{% endfor %}</tbody></table>
+    {% if editable %}<div class="card-footer bg-white"><button class="btn btn-sm btn-outline-secondary">시나리오 저장</button></div>{% endif %}</form></div>
+</div>
+
+{% elif tab == 'cross' %}
+<div class="small-muted mb-2">연계 예상 매출은 릴로 매출과 분리 집계됩니다.</div>
+<div class="card mb-3"><table class="table"><thead><tr><th>사업부</th><th>근거</th><th>예상 매출(별도)</th><th>협업 필요 사항</th><th>상태</th><th>상대 담당</th></tr></thead><tbody>
+{% for c in cross %}<tr><td>{{ C.DIVISIONS[c.division] }}</td><td class="small">{{ c.rationale }}</td><td>{{ c.expected_revenue|money }}</td><td class="small">{{ c.collab_needs or '' }}</td><td>{{ C.CROSS_STATUS[c.status] }}</td><td>{{ c.partner_owner or '-' }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">연계 수요 없음</td></tr>{% endfor %}</tbody></table></div>
+{% if editable %}<form method="post" action="/bo/{{ b.id }}/cross" class="card card-body">{{ M.csrf() }}<div class="row g-2">
+  <div class="col-md-2"><select class="form-select form-select-sm" name="id"><option value="">새 연계</option>{% for c in cross %}<option value="{{ c.id }}">#{{ c.id }} {{ C.DIVISIONS[c.division] }} 수정</option>{% endfor %}</select></div>
+  <div class="col-md-2"><select class="form-select form-select-sm" name="division">{% for k, v in C.DIVISIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><select class="form-select form-select-sm" name="status">{% for k, v in C.CROSS_STATUS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><input class="form-control form-control-sm" name="expected_revenue" placeholder="예상 매출"></div>
+  <div class="col-md-2"><input class="form-control form-control-sm" name="partner_owner" placeholder="상대 담당"></div>
+  <div class="col-md-6"><input class="form-control form-control-sm" name="rationale" placeholder="연계 근거"></div>
+  <div class="col-md-4"><input class="form-control form-control-sm" name="collab_needs" placeholder="협업 필요 사항"></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-navy w-100">저장</button></div></div></form>{% endif %}
+
+{% elif tab == 'sales' %}
+{% if editable %}<form method="post" action="/bo/{{ b.id }}/activity" class="card card-body mb-3">{{ M.csrf() }}<div class="row g-2">
+  <div class="col-md-2"><select class="form-select form-select-sm" name="type">{% for k, v in C.ACTIVITY_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><input type="date" class="form-control form-control-sm" name="occurred_at" value="{{ today }}"></div>
+  <div class="col-md-8"><input class="form-control form-control-sm" name="summary" placeholder="활동 내용 (기업 단위, 개인정보 금지)"></div>
+  <div class="col-md-5"><input class="form-control form-control-sm" name="feedback" placeholder="고객 피드백"></div>
+  <div class="col-md-4"><input class="form-control form-control-sm" name="next_action" placeholder="다음 행동"></div>
+  <div class="col-md-2"><input type="date" class="form-control form-control-sm" name="next_due"></div>
+  <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">기록</button></div></div></form>{% endif %}
+<div class="row g-3"><div class="col-lg-8"><div class="card"><div class="card-header">영업 활동</div><ul class="timeline p-3">
+  {% for a in activities %}<li><i class="bi bi-dot"></i><b>{{ C.ACTIVITY_TYPES.get(a.type, a.type) }}</b> {{ a.summary }}{% if a.feedback %}<div class="small">피드백: {{ a.feedback }}</div>{% endif %}<div class="meta">{{ a.occurred_at }} · {{ a.user_name or '' }}{% if a.next_action %} · 다음: {{ a.next_action }} ({{ a.next_due or '-' }}){% endif %}</div></li>
+  {% else %}<li class="empty">활동 기록이 없습니다.</li>{% endfor %}</ul></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header">업무</div><ul class="list-group list-group-flush small">
+  {% for t in tasks %}<li class="list-group-item {{ 'text-muted' if t.status == 'DONE' }}">{{ '✔ ' if t.status == 'DONE' }}{{ t.title }} <span class="small-muted">{{ t.due_date }} · {{ t.assignee_name or '' }}</span></li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div></div></div>
+
+{% elif tab in ('docs_in', 'docs_ex') %}
+{% set ext = tab == 'docs_ex' %}
+{% set types = C.EXTERNAL_DOC_TYPES if ext else C.INTERNAL_DOC_TYPES %}
+<div class="card mb-3"><table class="table"><thead><tr><th>문서번호</th><th>종류</th><th>제목</th><th>버전</th><th>상태</th><th>작성자</th><th>수정일</th></tr></thead><tbody>
+{% for d in docs if (d.audience == 'EXTERNAL') == ext %}<tr><td><a href="/docs/{{ d.id }}">{{ d.doc_no }}</a></td><td>{{ C.DOC_TYPES[d.doc_type] }}</td><td>{{ d.title }}</td><td>v{{ d.version }}{% if d.approved_version %} <span class="small-muted">(승인 v{{ d.approved_version }})</span>{% endif %}</td>
+  <td>{{ M.doc_status(d.status) }}{% if d.needs_update and d.status != 'SENT' %} <span class="badge text-bg-danger" title="{{ d.update_reason }}">수정 필요</span>{% endif %}</td><td>{{ d.author_name or '' }}</td><td class="small">{{ d.updated_at }}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">문서가 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+{% if editable %}<form method="post" action="/bo/{{ b.id }}/docs/new" class="card card-body">{{ M.csrf() }}
+  <div class="d-flex gap-2 align-items-start"><select class="form-select form-select-sm" name="doc_type" style="max-width:280px">{% for k, v in types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  {% if not ext %}<select class="form-select form-select-sm" name="compare_ids" multiple size="3" style="max-width:360px" title="영업 회의 자료: 비교할 BO">{% for o in others %}<option value="{{ o.id }}">{{ o.bo_code }} {{ o.title }}</option>{% endfor %}</select>{% endif %}
+  <button class="btn btn-sm btn-navy text-nowrap">자동 입력으로 초안 생성</button></div>
+  <div class="small-muted mt-1">{{ '외부 문서는 서버 허용 필드만 사용합니다 (내부 등급·원가·이익률 제외). 승인 전 PDF에는 DRAFT 워터마크가 들어갑니다.' if ext else '영업 회의 자료는 비교할 BO를 함께 선택하세요 (Ctrl+클릭).' }}</div></form>{% endif %}
+
+{% elif tab == 'history' %}
+<div class="card mb-3"><div class="card-header">변경 이력 (감사 로그)</div><table class="table table-sm"><tbody>
+{% for l in logs %}<tr><td class="small text-nowrap">{{ l.created_at or l.at }}</td><td>{{ l.username }}</td><td>{{ l.action }}</td><td class="small"><code>{{ (l.detail or '')[:300] }}</code></td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/bo/{{ b.id }}/delete" data-confirm="이 BO를 휴지통으로 옮길까요?">{{ M.csrf() }}<input type="hidden" name="reason" value="화면 삭제"><button class="btn btn-sm btn-outline-danger">BO 삭제(휴지통)</button></form>{% endif %}
+{% endif %}
 {% endblock %}

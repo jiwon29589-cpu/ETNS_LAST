@@ -1,4 +1,4 @@
-"""릴로사업팀 BTB BO 발굴 및 고객사 통합 관리 플랫폼."""
+"""RELO Sales Intelligence — BTB·BTG BO 발굴 및 영업 의사결정 지원 통합 플랫폼."""
 import logging
 import os
 from datetime import timedelta
@@ -7,7 +7,7 @@ from logging.handlers import TimedRotatingFileHandler
 from flask import Flask, abort, flash, redirect, render_template, request, session
 
 from . import constants as C
-from .auth import check_csrf, csrf_token, has_role, can_edit_client
+from .auth import can_edit_bo, check_csrf, csrf_token, has_role
 from .db import close_db, cfg, q, qv, today
 
 
@@ -34,9 +34,8 @@ def create_app(config_object="config.Config", start_scheduler=None):
             migrate()
 
     from .auth import bp as auth_bp
-    from .views import admin, api, bo, btg, care, clients, contracts, dashboard, deals, demo, documents, opps, reports
-    for b in (auth_bp, dashboard.bp, bo.bp, btg.bp, clients.bp, deals.bp, documents.bp, contracts.bp, care.bp,
-              reports.bp, opps.bp, admin.bp, api.bp, demo.bp):
+    from .views import admin, bo, dashboard, docs, followup, pipeline
+    for b in (auth_bp, dashboard.bp, bo.bp, pipeline.bp, docs.bp, followup.bp, admin.bp):
         app.register_blueprint(b)
 
     PUBLIC = {"auth.login", "static"}
@@ -65,7 +64,7 @@ def create_app(config_object="config.Config", start_scheduler=None):
             unread = q("SELECT * FROM notification WHERE user_id = ? AND is_read = 0 ORDER BY id DESC LIMIT 8",
                        (session["uid"],))
             unread_n = qv("SELECT COUNT(*) FROM notification WHERE user_id = ? AND is_read = 0", (session["uid"],))
-        return {"C": C, "csrf_token": csrf_token, "has_role": has_role, "can_edit_client": can_edit_client,
+        return {"C": C, "csrf_token": csrf_token, "has_role": has_role, "can_edit_bo": can_edit_bo,
                 "unread_notis": unread, "unread_n": unread_n, "today": today(),
                 "sim_date": cfg("sim_date"), "me": session}
 
@@ -103,6 +102,16 @@ def create_app(config_object="config.Config", start_scheduler=None):
         a["page"] = page
         return urlencode(a)
 
+    @app.template_filter("money")
+    def money(v):
+        """금액 표시: 값이 없으면 0원이 아니라 '확인 필요'."""
+        if v is None or v == "":
+            return "확인 필요"
+        try:
+            return f"{int(v):,}원"
+        except (TypeError, ValueError):
+            return "확인 필요"
+
     @app.template_filter("d")
     def d(v):
         return (v or "")[:10] or "-"
@@ -127,6 +136,6 @@ def create_app(config_object="config.Config", start_scheduler=None):
     if start_scheduler is None:
         start_scheduler = app.config.get("SCHEDULER_ENABLED", True)
     if start_scheduler and (not app.debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
-        from .services.jobs import start_scheduler as _start
+        from .si.jobs import start_scheduler as _start
         _start(app)
     return app

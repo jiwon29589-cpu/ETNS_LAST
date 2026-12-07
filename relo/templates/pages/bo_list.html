@@ -1,92 +1,50 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}BO Radar · BTB{% endblock %}
+{% block title %}BO 발굴·관리{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-end mb-2 flex-wrap gap-2">
-  <div><h1 class="page-title">BO Radar <span class="fs-6 text-muted">영업 기회 발굴</span></h1>
-    <div class="page-sub">수요 신호를 수집·분류하고 후보 점수(가설: 수요 신호 35 + 서비스 적합성 30 + 시급성 20 + 접근 가능성 15)와 근거·출처·확인일을 함께 보여 줍니다. 실제 채용·계약 수요는 담당자가 검증합니다.
-      {% if last %}<br>최근 수집: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
-  <div class="d-flex gap-2 flex-wrap">
-    {% if has_role('ADMIN','SALES_LEAD','SALES') %}
-    <form method="post" action="/bo/collect">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-cloud-download"></i> 수집 실행</button></form>
-    <a class="btn btn-sm btn-outline-primary" href="/bo/new"><i class="bi bi-plus-lg"></i> BO 수동 등록</a>
-    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#upload"><i class="bi bi-upload"></i> CSV 업로드</button>
-    {% endif %}
-    <a class="btn btn-sm btn-outline-warning" href="/bo/duplicates"><i class="bi bi-intersect"></i> 중복 후보 <span class="badge text-bg-warning">{{ stats.dup }}</span></a>
-    {% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/bo/rescore">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-calculator"></i> 점수 재계산</button></form>{% endif %}
-    <a class="btn btn-sm btn-outline-secondary" href="/bo/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i> CSV</a>
-  </div>
-</div>
-{% include "pages/_bo_tabs.html" %}
-<div class="btn-group btn-group-sm mb-3">
-  <a class="btn btn-outline-secondary {{ 'active' if f.scope != 'rebo' }}" href="/bo/">신규 발굴 후보</a>
-  <a class="btn btn-outline-secondary {{ 'active' if f.scope == 'rebo' }}" href="/bo/?scope=rebo">기존 고객 후속 BO <span class="badge text-bg-warning">{{ stats.rebo }}</span></a>
-</div>
-<div class="row g-3 mb-3">
-  <div class="col"><div class="card kpi"><div class="label">관리 중 BO</div><div class="value">{{ stats.total }}</div></div></div>
-  <div class="col"><div class="card kpi"><div class="label">A등급 BO</div><div class="value">{{ stats.a }}</div></div></div>
-  <div class="col"><div class="card kpi"><div class="label">미검토 신규</div><div class="value">{{ stats.new }}</div></div></div>
-  <div class="col"><div class="card kpi"><div class="label">최근 7일 신호</div><div class="value">{{ stats.week }}</div></div></div>
-  <div class="col"><div class="card kpi"><div class="label">중복 후보</div><div class="value">{{ stats.dup }}</div></div></div>
-</div>
-<div class="card mb-3"><div class="card-body py-2">
-  <form class="row g-2 align-items-end">
-    <div class="col-md-2"><label class="form-label">기업명·ID</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
-    <div class="col-md-2"><label class="form-label">수요 유형</label><select class="form-select form-select-sm" name="type"><option value="">전체</option>{% for k, v in C.SIGNAL_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry"><option value="">전체</option>{% for i in industries %}<option {{ 'selected' if f.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
-    <div class="col-md-1"><label class="form-label">등급</label><select class="form-select form-select-sm" name="grade"><option value="">전체</option>{% for g in 'ABCD' %}<option {{ 'selected' if f.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
-    <div class="col-md-1"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status"><option value="">진행</option>{% for k, v in C.BO_STATUS.items() if k != 'CONVERTED' %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="col-md-1"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner"><option value="">전체</option><option value="none" {{ 'selected' if f.owner == 'none' }}>미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
-    <input type="hidden" name="scope" value="{{ f.scope }}">
-    <div class="col-md-1"><label class="form-label">출처</label><select class="form-select form-select-sm" name="verified"><option value="">전체</option><option value="no" {{ 'selected' if f.verified == 'no' }}>미확인만</option></select></div>
-    <div class="col-md-1"><label class="form-label">정렬</label><select class="form-select form-select-sm" name="sort"><option value="">우선순위</option><option value="score" {{ 'selected' if f.sort == 'score' }}>점수</option><option value="recent" {{ 'selected' if f.sort == 'recent' }}>최근 신호</option><option value="name" {{ 'selected' if f.sort == 'name' }}>이름</option></select></div>
-    <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">검색</button></div>
-  </form>
-</div></div>
-<form method="post" action="/bo/bulk">{{ M.csrf() }}
-<div class="card">
-  {% if has_role('ADMIN','SALES_LEAD') %}
-  <div class="card-header d-flex gap-2 align-items-center small">
-    <span>선택 항목 일괄 처리:</span>
-    <select class="form-select form-select-sm w-auto" name="owner_id"><option value="">담당자 유지</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select>
-    <select class="form-select form-select-sm w-auto" name="bo_status"><option value="">상태 유지</option>{% for k in ['NEW','REVIEWING','QUALIFIED','DROPPED'] %}<option value="{{ k }}">{{ C.BO_STATUS[k] }}</option>{% endfor %}</select>
-    <button class="btn btn-sm btn-outline-primary">적용</button>
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">BO 발굴·관리</h1><div class="page-sub">BTB 신규 · BTG 입찰 · 기존 고객사 후속 BO를 유형별 기준으로 평가합니다. HOLD·EXCLUDED는 활성 순위에서 분리됩니다.</div></div>
+  {% if has_role('ADMIN','SALES_LEAD','SALES') %}
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-navy" href="/bo/new?bo_type={{ f.type if f.type in C.BO_TYPES else 'BTB' }}"><i class="bi bi-plus"></i> 직접 등록</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/bo/parse?bo_type={{ f.type if f.type in C.BO_TYPES else 'BTG' }}"><i class="bi bi-clipboard-data"></i> 공고문 텍스트 분석</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/bo/upload"><i class="bi bi-filetype-csv"></i> CSV 업로드</a>
   </div>{% endif %}
-  <div class="table-responsive"><table class="table table-hover">
-    <thead><tr>{% if has_role('ADMIN','SALES_LEAD') %}<th><input type="checkbox" data-check-all=".row-check"></th>{% endif %}<th>순위</th><th>등급</th><th>기업명</th><th>산업군 / 규모</th><th>최근 수요 신호 · 추천 접근</th><th>출처 확인</th><th>후보 점수</th><th>담당</th><th>상태</th></tr></thead>
-    <tbody>
-    {% for r in rows %}
-    <tr>
-      {% if has_role('ADMIN','SALES_LEAD') %}<td><input type="checkbox" class="row-check" name="ids" value="{{ r.id }}"></td>{% endif %}
-      <td class="small-muted">{{ (pg.page - 1) * 20 + loop.index }}</td>
-      <td>{{ M.grade(r.bo_grade) }}</td>
-      <td><a href="/bo/{{ r.id }}" class="fw-semibold">{{ r.name }}</a> {% if r.dup_n %}<span class="badge text-bg-warning" title="중복 후보">중복?</span>{% endif %}<div class="small-muted">{{ r.client_code }}</div></td>
-      <td>{{ r.industry }}<div class="small-muted">{{ r.size }}</div></td>
-      <td><span class="badge text-bg-light">{{ C.SIGNAL_TYPES.get(r.last_type, '-') }}</span> <span class="small-muted">{{ r.last_signal|d }} · 신호 {{ r.signal_n }}건</span>
-        <div class="small">{{ r.approach[0] }} {% for m in r.approach[1] %}<span class="mod-chip">{{ m }}</span>{% endfor %}</div>
-        {% if r.rebo_at %}<div class="small text-warning-emphasis"><i class="bi bi-arrow-return-right"></i> 후속 BO: {{ r.rebo_note }}</div>{% endif %}</td>
-      <td>{% if r.last_verified %}<span class="small text-success"><i class="bi bi-patch-check"></i> {{ r.last_verified }}</span>{% else %}<span class="badge text-bg-light border">미확인</span>{% endif %}
-        {% if r.unverified %}<div class="small-muted" title="{{ r.unverified|join(', ') }}">미확인 항목 {{ r.unverified|length }}</div>{% endif %}</td>
-      <td style="min-width:110px"><div class="d-flex justify-content-between small"><strong>{{ r.bo_score }}</strong><span class="small-muted">우선 {{ r.bo_priority }}</span></div><div class="score-bar"><div style="width: {{ r.bo_score }}%"></div></div></td>
-      <td>{{ r.owner_name or '미배정' }}</td>
-      <td>{{ M.bo_badge(r.bo_status) }}</td>
-    </tr>
-    {% else %}<tr><td colspan="10" class="empty">조건에 맞는 BO가 없습니다.</td></tr>{% endfor %}
-    </tbody></table></div>
 </div>
-</form>
-{{ M.pager(pg) }}
-
-<div class="modal fade" id="upload" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-  <form method="post" action="/bo/upload" enctype="multipart/form-data">{{ M.csrf() }}
-  <div class="modal-header"><h5 class="modal-title">BO CSV 일괄 업로드</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-  <div class="modal-body">
-    <p class="small">템플릿 컬럼: 기업명, 사업자등록번호, 산업군, 기업규모, 신호유형, 예상지원인원, 예정일, 수요배경, 출처, 출처URL</p>
-    <p class="small text-danger"><i class="bi bi-shield-lock"></i> 성명·연락처·여권번호 등 개인정보 컬럼이나 값이 포함되면 업로드가 거부됩니다.</p>
-    <input type="file" class="form-control" name="file" accept=".csv" required>
-    <a class="small d-inline-block mt-2" href="/bo/template.csv"><i class="bi bi-download"></i> 템플릿 내려받기</a>
+<ul class="nav nav-tabs mb-3">
+  {% for t, lbl in C.BO_TYPES.items() %}<li class="nav-item"><a class="nav-link {{ 'active' if f.type == t }}" href="?type={{ t }}">{{ lbl }} <span class="badge text-bg-light">{{ counts[t] }}</span></a></li>{% endfor %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if f.type == 'ALL' }}" href="?type=ALL">전체</a></li>
+</ul>
+{% if links %}<div class="mb-2 small">발굴 채널 바로가기:
+  {% for l in links %}<a class="badge text-bg-light border me-1" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.name }} <i class="bi bi-box-arrow-up-right"></i></a>{% endfor %}</div>{% endif %}
+<form class="card card-body mb-3 py-2"><input type="hidden" name="type" value="{{ f.type }}">
+  <div class="row g-2">
+    <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ f.q }}" placeholder="고객사·사업명·BO 코드·공고번호·키워드"></div>
+    <div class="col-md-1"><select class="form-select form-select-sm" name="grade"><option value="">등급</option>{% for g in C.GRADES %}<option {{ 'selected' if f.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><select class="form-select form-select-sm" name="rank"><option value="">순위 상태</option>{% for k, v in C.RANK_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.rank == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><select class="form-select form-select-sm" name="channel"><option value="">발굴 경로</option>{% for k, v in C.CHANNELS.items() %}<option value="{{ k }}" {{ 'selected' if f.channel == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><select class="form-select form-select-sm" name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if f.sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="small"><input type="checkbox" name="closed" value="1" {{ 'checked' if f.closed }}> 종료 포함</label></div>
+    <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">조회</button></div>
   </div>
-  <div class="modal-footer"><button class="btn btn-navy">업로드</button></div>
-  </form>
-</div></div></div>
+</form>
+<form action="/bo/compare"><input type="hidden" name="type" value="{{ f.type }}">
+<div class="card"><table class="table table-hover"><thead><tr><th></th><th>등급</th><th>BO</th><th>유형</th><th>점수·신뢰도</th><th>상태</th><th>단계</th><th>예상 매출</th><th>D-day</th><th>발굴 경로</th><th>담당</th><th>다음 업무</th></tr></thead><tbody>
+{% for b in rows %}<tr class="{{ 'table-light text-muted' if b.rank_status in ('HOLD','EXCLUDED','CLOSED') }}">
+  <td><input type="checkbox" name="ids" value="{{ b.id }}"></td>
+  <td>{{ M.grade(b.grade) }}</td>
+  <td><a href="/bo/{{ b.id }}">{{ b.client_name }}</a>{% if b.is_virtual %} <span class="badge text-bg-light border">가상</span>{% endif %}<div class="small-muted">{{ b.bo_code }} · {{ b.title }}</div></td>
+  <td>{{ M.type_badge(b.bo_type) }}</td>
+  <td>{{ b.score if b.score is not none else '-' }} <span class="small-muted">/ {{ b.confidence or 0 }}%</span></td>
+  <td>{{ M.rank(b.rank_status) }}{% if b.status == 'DRAFT' %} <span class="badge text-bg-secondary">임시</span>{% endif %}</td>
+  <td class="small">{{ b.stage_label }}</td>
+  <td>{{ b.rev|money }}</td>
+  <td>{{ M.dday(b.d_day) }}</td>
+  <td class="small">{% if b.source_url %}<a href="{{ b.source_url }}" target="_blank" rel="noopener noreferrer">{{ C.CHANNELS.get(b.source_channel, '-') }} <i class="bi bi-box-arrow-up-right"></i></a>{% else %}{{ C.CHANNELS.get(b.source_channel, '-') }}{% endif %}</td>
+  <td class="small">{{ b.owner_name or '미배정' }}</td>
+  <td class="small">{{ b.next_action or '-' }}</td></tr>
+{% else %}<tr><td colspan="12" class="empty">조건에 맞는 BO가 없습니다.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="mt-2"><button class="btn btn-sm btn-outline-secondary">선택 BO 비교</button></div>
+</form>
 {% endblock %}

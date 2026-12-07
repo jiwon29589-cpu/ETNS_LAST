@@ -1,0 +1,26 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}CSV 일괄 업로드{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">BO CSV 일괄 업로드</h1>
+<div class="page-sub mb-3">양식을 내려받아 작성한 뒤 업로드하세요. 미리보기에서 오류·중복을 확인하고 등록할 행을 선택합니다. 개인정보 컬럼이 있으면 업로드가 차단됩니다.</div>
+{% if rows is none %}
+<form method="post" enctype="multipart/form-data" class="card card-body">{{ M.csrf() }}
+  <input type="hidden" name="action" value="preview">
+  <div class="d-flex gap-2"><input type="file" class="form-control form-control-sm" name="file" accept=".csv"><button class="btn btn-sm btn-navy">미리보기</button>
+  <a class="btn btn-sm btn-outline-secondary" href="/bo/template.csv">양식 다운로드</a></div>
+</form>
+{% else %}
+<form method="post">{{ M.csrf() }}<input type="hidden" name="action" value="confirm"><input type="hidden" name="raw" value="{{ raw }}">
+{% if unknown %}<div class="alert alert-warning py-2">알 수 없는 컬럼은 무시합니다: {{ unknown|join(', ') }}</div>{% endif %}
+<div class="card"><table class="table"><thead><tr><th>등록</th><th>행</th><th>유형</th><th>고객사</th><th>사업명</th><th>인원</th><th>검증</th></tr></thead><tbody>
+{% for r in rows %}<tr class="{{ 'table-danger' if r.errors else ('table-warning' if r.duplicate) }}">
+  <td><input type="checkbox" name="rows" value="{{ r.row }}" {{ 'disabled' if r.errors else ('' if r.duplicate else 'checked') }}></td>
+  <td>{{ r.row }}</td><td>{{ C.BO_TYPE_SHORT.get(r.data.bo_type, '-') }}</td><td>{{ r.data.client_name }}</td><td>{{ r.data.title }}</td>
+  <td>{{ r.data.headcount if r.data.headcount is not none else '확인 필요' }}</td>
+  <td class="small">{% for e in r.errors %}<div class="text-danger">{{ e }}</div>{% endfor %}{% for d in r.duplicate %}<div class="text-warning-emphasis">중복 의심: {{ d }}</div>{% endfor %}{% if not r.errors and not r.duplicate %}정상{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+<div class="mt-2 d-flex gap-2"><button class="btn btn-navy">선택한 행 등록</button><a class="btn btn-outline-secondary" href="/bo/upload">다시 업로드</a></div>
+</form>
+{% endif %}
+{% endblock %}

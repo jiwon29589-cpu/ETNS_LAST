@@ -1,0 +1,50 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ d.doc_no }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-2">
+  <div><div class="small-muted">{{ d.doc_no }} · {{ d.audience_label }} 문서 · {{ d.type_label }} · <a href="/bo/{{ d.bo_id }}">{{ d.bo_code }} {{ d.client_name }}</a></div>
+    <h1 class="page-title">{{ d.title }}</h1>
+    <div>v{{ d.version }}{% if d.approved_version %} (승인본 v{{ d.approved_version }}){% endif %} · {{ M.doc_status(d.status) }} <span class="badge text-bg-light border">모의 결재</span>
+      {% if d.needs_update and d.status != 'SENT' %}<span class="badge text-bg-danger">수정 필요 — {{ d.update_reason }}</span>{% endif %}
+      · 작성 {{ d.author_name or '-' }} · 검토 {{ d.reviewer_name or '-' }} · 승인 {{ d.approver_name or '-' }}</div>
+    {% if d.revision_note and d.status in ('REVISION_REQUESTED','REVISED') %}<div class="alert alert-danger py-1 mt-2 small">수정 요청: {{ d.revision_note }}</div>{% endif %}
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="/docs/{{ d.id }}/pdf{{ '?v=' ~ vrow.version if vrow }}"><i class="bi bi-filetype-pdf"></i> PDF</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/docs/{{ d.id }}/text">품의용 텍스트</a>
+    {% if editable and d.needs_update %}<form method="post" action="/docs/{{ d.id }}/refresh">{{ M.csrf() }}<button class="btn btn-sm btn-warning">최신 분석으로 다시 채우기</button></form>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+<div class="col-lg-8">
+  {% if vrow %}<div class="alert alert-info py-2">이전 버전 v{{ vrow.version }} 보기 (읽기 전용) · <a href="/docs/{{ d.id }}">현재 버전으로</a></div>{% endif %}
+  {% if conf_hits %}<div class="alert alert-danger py-2">외부 문서에 내부 기밀 표현이 있습니다: {{ conf_hits|join(', ') }}</div>{% endif %}
+  {% if editable %}
+  <form method="post" action="/docs/{{ d.id }}/save" class="card">{{ M.csrf() }}<div class="card-body">
+    <input class="form-control mb-3 fw-bold" name="title" value="{{ d.title }}">
+    {% for s in sections %}<input class="form-control form-control-sm mb-1" name="sec_title" value="{{ s.title }}"><textarea class="form-control form-control-sm mb-3" name="sec_body" rows="{{ [s.body.count('\n') + 2, 14]|min }}">{{ s.body }}</textarea>{% endfor %}
+    <input class="form-control form-control-sm mb-1" name="new_sec_title" placeholder="+ 섹션 추가 (제목)"><textarea class="form-control form-control-sm" name="new_sec_body" rows="2"></textarea>
+  </div><div class="card-footer bg-white"><button class="btn btn-sm btn-navy">저장</button>{% if d.status in ('APPROVED','READY_TO_SEND') %} <span class="small text-danger">승인 후 수정하면 새 버전이 생기고 재승인이 필요합니다.</span>{% endif %}</div></form>
+  {% else %}
+  <div class="card card-body">{% for s in sections %}<h6 class="mt-2 text-primary">■ {{ s.title }}</h6><div class="pre small">{{ s.body }}</div>{% endfor %}</div>
+  {% endif %}
+</div>
+<div class="col-lg-4">
+  <div class="card mb-3"><div class="card-header">처리 (모의 결재)</div><div class="card-body">
+    {% for act, label in actions %}<form method="post" action="/docs/{{ d.id }}/action" class="mb-2">{{ M.csrf() }}<input type="hidden" name="action" value="{{ act }}">
+      {% if act == 'request_revision' %}<textarea class="form-control form-control-sm mb-1" name="comment" rows="2" placeholder="수정 요청 내용 (필수)"></textarea>{% endif %}
+      {% if act == 'prepare_send' %}<input type="date" class="form-control form-control-sm mb-1" name="comment" value="{{ today }}" title="발송 예정일">{% endif %}
+      {% if act == 'record_sent' %}<input type="date" class="form-control form-control-sm mb-1" name="sent_at" value="{{ today }}" title="실제 발송일 (발송은 외부에서 수동)">{% endif %}
+      <button class="btn btn-sm w-100 {{ 'btn-outline-danger' if act == 'request_revision' else 'btn-navy' }}">{{ label }}</button></form>
+    {% else %}<div class="small-muted">현재 역할·상태에서 할 수 있는 처리가 없습니다.</div>{% endfor %}
+    <div class="small-muted mt-2">실제 전자결재·메일 발송은 연동되지 않았습니다. 발송은 외부에서 하고 결과만 기록합니다.</div>
+  </div></div>
+  {% if checks %}<div class="card mb-3"><div class="card-header">발송 준비 검증</div><ul class="list-group list-group-flush small">
+    {% for c in checks %}<li class="list-group-item">{{ '✅' if c.ok else '❌' }} {{ c.label }} <span class="small-muted">{{ c.detail }}</span></li>{% endfor %}</ul></div>{% endif %}
+  <div class="card mb-3"><div class="card-header">버전</div><ul class="list-group list-group-flush small">
+    {% for v in versions %}<li class="list-group-item"><a href="/docs/{{ d.id }}?v={{ v.version }}">v{{ v.version }}</a>{% if v.is_approved %} <span class="badge text-bg-success">승인본</span>{% endif %} · {{ v.created_at }} · {{ v.user_name or '' }}</li>{% endfor %}</ul></div>
+  <div class="card"><div class="card-header">결재 이력</div><ul class="list-group list-group-flush small">
+    {% for h in history %}<li class="list-group-item">{{ h.at }} · {{ h.user_name or '' }} · {{ C.DOC_STATUS.get(h.to_status, h.to_status) }} (v{{ h.version }}){% if h.comment %}<div class="small-muted">{{ h.comment }}</div>{% endif %}</li>{% endfor %}</ul></div>
+</div></div>
+{% endblock %}

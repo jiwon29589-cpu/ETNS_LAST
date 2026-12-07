@@ -1,4 +1,4 @@
--- 릴로사업팀 BTB BO 발굴 및 고객사 통합 관리 플랫폼 스키마 (SQLite)
+-- RELO Sales Intelligence 스키마 (SQLite). PostgreSQL(Supabase)은 supabase/migrations 에 같은 구조로 둔다.
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS user (
@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS user (
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     name TEXT NOT NULL,
-    role TEXT NOT NULL,              -- ADMIN / SALES_LEAD / SALES / OPS / VIEWER
+    role TEXT NOT NULL,              -- ADMIN / APPROVER / SALES_LEAD / SALES / VIEWER
     team TEXT,
     is_active INTEGER DEFAULT 1,
     failed_count INTEGER DEFAULT 0,
@@ -16,10 +16,10 @@ CREATE TABLE IF NOT EXISTS user (
 
 CREATE TABLE IF NOT EXISTS code_table (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    grp TEXT NOT NULL,               -- INDUSTRY / SIZE / NEED
+    grp TEXT NOT NULL,               -- INDUSTRY / SIZE / TARGET / CHANNEL
     code TEXT NOT NULL,
     name TEXT NOT NULL,
-    extra TEXT,                      -- 점수 등 부가값
+    extra TEXT,
     sort INTEGER DEFAULT 0,
     is_active INTEGER DEFAULT 1,
     UNIQUE (grp, code)
@@ -32,377 +32,369 @@ CREATE TABLE IF NOT EXISTS rule_config (
     description TEXT
 );
 
+-- 평가 규칙 변경 이력 (규칙 버전)
+CREATE TABLE IF NOT EXISTS rule_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    version INTEGER,
+    changes TEXT,
+    user_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- 서비스 모듈·단가 마스터 (unit_price NULL = 단가 미확정)
 CREATE TABLE IF NOT EXISTS service_module (
     code TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    division TEXT NOT NULL,          -- RELO / MOVING / REALESTATE
-    unit_type TEXT NOT NULL,         -- PER_PERSON / PER_CASE / PER_MONTH
-    unit_price INTEGER NOT NULL,
-    sla_days INTEGER DEFAULT 5,
-    description TEXT,
+    division TEXT NOT NULL,          -- RELO
+    unit_type TEXT NOT NULL,         -- PER_PERSON / PER_PERSON_MONTH / PER_CASE / PER_TIMES / FIXED
+    unit_price INTEGER,
+    scope TEXT,
+    for_btg INTEGER DEFAULT 0,       -- 공공 과업형 모듈
+    is_virtual_price INTEGER DEFAULT 1,
     sort INTEGER DEFAULT 0,
     is_active INTEGER DEFAULT 1
 );
 
+-- 고객사·기관 (BO의 상위)
 CREATE TABLE IF NOT EXISTS client (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     client_code TEXT UNIQUE,
     name TEXT NOT NULL,
     name_normalized TEXT,
     biz_reg_no TEXT,
+    segment TEXT DEFAULT 'BTB',      -- BTB 민간기업 / BTG 공공기관
     industry TEXT,
     size TEXT,
-    origin_country TEXT,
-    direction TEXT DEFAULT 'INBOUND',      -- INBOUND / OUTBOUND / BOTH
-    status TEXT DEFAULT 'PROSPECT',        -- PROSPECT / SALES / ACTIVE / CHURNED
-    journey TEXT DEFAULT 'BO',             -- BO / ANALYSIS / CURATION / PROPOSAL / CONTRACT / CARE / REPORT / RENEWAL
+    country TEXT,
+    site TEXT,
     owner_id INTEGER REFERENCES user(id),
-    bo_score REAL DEFAULT 0,
-    bo_grade TEXT,
-    bo_priority REAL DEFAULT 0,
-    bo_status TEXT DEFAULT 'NEW',          -- NEW / REVIEWING / QUALIFIED / CONVERTED / DROPPED
-    score_detail TEXT,
-    past_customer INTEGER DEFAULT 0,       -- 0 없음 / 1 휴면
-    merged_into_id INTEGER REFERENCES client(id),
-    segment TEXT DEFAULT 'BTB',            -- BTB 민간기업 / BTG 공공기관
-    rebo_at TEXT,                          -- 기존 고객 후속 BO 재등록 시각 (처리 후 NULL)
-    rebo_note TEXT,
     memo TEXT,
+    is_virtual INTEGER DEFAULT 1,
     is_deleted INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime')),
     updated_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_client_norm ON client(name_normalized);
-CREATE INDEX IF NOT EXISTS ix_client_biz ON client(biz_reg_no);
 
-CREATE TABLE IF NOT EXISTS bo_signal (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    signal_type TEXT,
-    title TEXT,
-    background TEXT,
-    expected_headcount INTEGER DEFAULT 0,
-    expected_date TEXT,
-    source_name TEXT,
-    source_url TEXT,
-    collected_at TEXT,
-    verified_at TEXT,                     -- 담당자 출처 확인일 (NULL = 미확인)
-    verified_by INTEGER,
-    raw_json TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_signal_client ON bo_signal(client_id);
-
-CREATE TABLE IF NOT EXISTS dup_candidate (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_a INTEGER REFERENCES client(id),
-    client_b INTEGER REFERENCES client(id),
-    similarity REAL,
-    reason TEXT,
-    status TEXT DEFAULT 'PENDING',        -- PENDING / MERGED / DISTINCT
-    handled_by INTEGER,
-    handled_at TEXT,
-    created_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS client_history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    event TEXT,
-    detail TEXT,
-    user_id INTEGER,
-    at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS client_profile (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    direction TEXT,
-    foreign_headcount INTEGER DEFAULT 0,
-    new_entry_count INTEGER DEFAULT 0,
-    departing_count INTEGER DEFAULT 0,
-    outbound_count INTEGER DEFAULT 0,
-    avg_stay_months INTEGER DEFAULT 12,
-    long_stay_ratio INTEGER DEFAULT 0,
-    family_ratio INTEGER DEFAULT 0,
-    work_ratio INTEGER DEFAULT 0,
-    region_count INTEGER DEFAULT 1,
-    budget_band TEXT DEFAULT 'MID',
-    planned_months INTEGER DEFAULT 12,
-    needs TEXT,
-    note TEXT,
-    created_by INTEGER,
-    created_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS curation (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    profile_id INTEGER REFERENCES client_profile(id),
-    recommended_package TEXT,
-    packages_json TEXT,
-    analysis_json TEXT,
-    status TEXT DEFAULT 'DRAFT',          -- DRAFT / CONFIRMED
-    adjust_note TEXT,
-    created_by INTEGER,
-    created_at TEXT DEFAULT (datetime('now','localtime')),
-    confirmed_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS curation_item (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    curation_id INTEGER REFERENCES curation(id),
-    module_code TEXT,
-    score INTEGER,
-    level TEXT,                           -- RECOMMEND / CONSIDER / EXCLUDE
-    rationale TEXT,
-    is_selected INTEGER DEFAULT 0,
-    is_cross_sell INTEGER DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS deal (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    deal_code TEXT UNIQUE,
-    client_id INTEGER REFERENCES client(id),
-    title TEXT,
-    stage TEXT DEFAULT 'LEAD',
-    expected_amount INTEGER DEFAULT 0,
-    probability INTEGER DEFAULT 10,
-    owner_id INTEGER REFERENCES user(id),
-    close_date TEXT,
-    lost_reason TEXT,
-    opportunity_id INTEGER,
-    is_deleted INTEGER DEFAULT 0,
-    stage_changed_at TEXT DEFAULT (datetime('now','localtime')),
-    created_at TEXT DEFAULT (datetime('now','localtime')),
-    updated_at TEXT DEFAULT (datetime('now','localtime'))
-);
-CREATE INDEX IF NOT EXISTS ix_deal_stage ON deal(stage, owner_id);
-
-CREATE TABLE IF NOT EXISTS activity (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    deal_id INTEGER REFERENCES deal(id),
-    client_id INTEGER REFERENCES client(id),
-    type TEXT,
-    occurred_at TEXT,
-    summary TEXT,
-    next_action TEXT,
-    next_action_date TEXT,
-    created_by INTEGER,
-    created_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS quote (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    deal_id INTEGER REFERENCES deal(id),
-    client_id INTEGER REFERENCES client(id),
-    version INTEGER DEFAULT 1,
-    package TEXT,
-    headcount INTEGER DEFAULT 0,
-    months INTEGER DEFAULT 12,
-    subtotal INTEGER DEFAULT 0,
-    volume_rate REAL DEFAULT 0,
-    package_rate REAL DEFAULT 0,
-    long_rate REAL DEFAULT 0,
-    discount_rate REAL DEFAULT 0,
-    supply_amount INTEGER DEFAULT 0,
-    vat INTEGER DEFAULT 0,
-    total INTEGER DEFAULT 0,
-    note TEXT,
-    approval_status TEXT DEFAULT 'DRAFT',
-    reviewer_id INTEGER,
-    reviewed_at TEXT,
-    review_comment TEXT,
-    created_by INTEGER,
-    created_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS quote_item (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    quote_id INTEGER REFERENCES quote(id),
-    module_code TEXT,
-    module_name TEXT,
-    unit_type TEXT,
-    unit_price INTEGER,
-    headcount INTEGER,
-    qty INTEGER,
-    months INTEGER,
-    line_amount INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS document (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    deal_id INTEGER REFERENCES deal(id),
-    contract_id INTEGER,
-    quote_id INTEGER,
-    opportunity_id INTEGER,
-    doc_type TEXT,                        -- PROPOSAL / EMAIL / HANDOVER / UPSELL_PROPOSAL
-    sub_type TEXT,
-    title TEXT,
-    content_json TEXT,
-    version INTEGER DEFAULT 1,
-    approval_status TEXT DEFAULT 'DRAFT', -- DRAFT / REVIEW_REQUESTED / APPROVED / REJECTED
-    requested_by INTEGER,
-    reviewer_id INTEGER,
-    reviewed_at TEXT,
-    review_comment TEXT,
-    submitted_at TEXT,
-    is_deleted INTEGER DEFAULT 0,
-    created_by INTEGER,
-    created_at TEXT DEFAULT (datetime('now','localtime')),
-    updated_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
+-- 계약 (후속 BO 판단용: 계약 정보와 승인된 비식별 집계만)
 CREATE TABLE IF NOT EXISTS contract (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     contract_code TEXT UNIQUE,
     client_id INTEGER REFERENCES client(id),
-    deal_id INTEGER REFERENCES deal(id),
-    quote_id INTEGER,
+    bo_id INTEGER,
     title TEXT,
+    package TEXT,
+    services_json TEXT,
+    amount INTEGER DEFAULT 0,
+    headcount INTEGER DEFAULT 0,
     start_date TEXT,
     end_date TEXT,
-    amount INTEGER DEFAULT 0,
-    vat INTEGER DEFAULT 0,
-    headcount INTEGER DEFAULT 0,
-    sales_owner_id INTEGER REFERENCES user(id),
-    ops_owner_id INTEGER REFERENCES user(id),
-    client_dept TEXT,
-    payment_terms TEXT,
-    status TEXT DEFAULT 'DRAFT',          -- DRAFT / ACTIVE / EXPIRING / EXPIRED / TERMINATED / RENEWED
-    renewed_from_id INTEGER,
-    esrm_synced_at TEXT,
-    esrm_pulled_at TEXT,                  -- ESRM 집계 최종 갱신(성공) 시각
-    bid_id INTEGER,                       -- BTG: 원천 입찰 공고
+    status TEXT DEFAULT 'ACTIVE',    -- ACTIVE / EXPIRING / ENDED / RENEWED
+    end_reason TEXT,
+    last_contact_at TEXT,
+    usage_count INTEGER DEFAULT 0,   -- 승인된 서비스 이용 집계
+    out_of_scope_count INTEGER DEFAULT 0,
+    owner_id INTEGER REFERENCES user(id),
+    is_virtual INTEGER DEFAULT 1,
     is_deleted INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime')),
     updated_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_contract_end ON contract(end_date, status);
 
-CREATE TABLE IF NOT EXISTS contract_scope (
+-- 통합 BO (BTB 신규 / BTG 입찰 / 기존 고객사 후속)
+CREATE TABLE IF NOT EXISTS bo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_code TEXT UNIQUE,
+    client_id INTEGER REFERENCES client(id),
+    bo_type TEXT NOT NULL,           -- BTB / BTG / FOLLOWUP
+    title TEXT NOT NULL,
+    status TEXT DEFAULT 'ACTIVE',    -- DRAFT(임시 저장) / ACTIVE / CLOSED
+    stage TEXT,
+    source_channel TEXT,
+    source_url TEXT,
+    source_event TEXT,               -- 오프라인 행사명
+    discovered_at TEXT,
+    verified_at TEXT,
+    purpose TEXT,
+    target_groups TEXT,              -- JSON 목록
+    headcount INTEGER,               -- NULL = 미확인
+    headcount_conf TEXT,             -- CONFIRMED / ESTIMATED / UNVERIFIED
+    entry_period TEXT,
+    period_months INTEGER,
+    period_conf TEXT,
+    budget INTEGER,
+    budget_conf TEXT,
+    keywords TEXT,                   -- JSON 목록
+    required_services TEXT,          -- JSON 목록
+    requirements_text TEXT,
+    evidence TEXT,                   -- 원문 발췌·발굴 근거
+    consult_summary TEXT,            -- 기업 단위 상담 요약
+    follow_up_date TEXT,
+    owner_id INTEGER REFERENCES user(id),
+    next_action TEXT,
+    due_date TEXT,
+    -- BTG
+    notice_no TEXT,
+    deadline TEXT,
+    task_summary TEXT,
+    eval_criteria TEXT,
+    submit_docs TEXT,
+    contract_method TEXT,
+    notice_status TEXT,              -- OPEN / AMENDED / CANCELLED
+    prep_days INTEGER,
+    -- 후속 BO
     contract_id INTEGER REFERENCES contract(id),
-    module_code TEXT,
-    in_scope INTEGER DEFAULT 1,
-    contracted_qty INTEGER DEFAULT 0,
-    unit TEXT,
-    extra_unit_price INTEGER DEFAULT 0,
-    extra_condition TEXT
+    followup_kind TEXT,
+    -- 평가
+    score REAL,
+    grade TEXT,                      -- S / A / B / C
+    rank_status TEXT,                -- RANKED / HOLD / EXCLUDED / CLOSED
+    confidence INTEGER,
+    score_detail TEXT,
+    rule_version INTEGER,
+    manual_adjust REAL DEFAULT 0,
+    adjust_reason TEXT,
+    -- 사업성
+    expected_revenue INTEGER,        -- 부가세 제외, NULL = 미확정
+    win_prob INTEGER,                -- 담당자 입력 성사 확률(%), NULL = 미입력
+    proposal_amount INTEGER,         -- BTG 예상 제안 금액
+    analysis_updated_at TEXT,
+    -- 결과
+    result TEXT,                     -- WON / LOST / DROPPED
+    result_reason TEXT,
+    closed_at TEXT,
+    is_virtual INTEGER DEFAULT 1,
+    is_deleted INTEGER DEFAULT 0,
+    created_by INTEGER,
+    created_at TEXT DEFAULT (datetime('now','localtime')),
+    updated_at TEXT DEFAULT (datetime('now','localtime'))
 );
+CREATE INDEX IF NOT EXISTS ix_bo_type ON bo(bo_type, rank_status);
+CREATE INDEX IF NOT EXISTS ix_bo_client ON bo(client_id);
 
-CREATE TABLE IF NOT EXISTS contract_history (
+-- 복수 출처 통합
+CREATE TABLE IF NOT EXISTS bo_source (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    contract_id INTEGER REFERENCES contract(id),
-    changed_by INTEGER,
-    changed_at TEXT DEFAULT (datetime('now','localtime')),
-    diff_json TEXT
-);
-
-CREATE TABLE IF NOT EXISTS handover (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    contract_id INTEGER REFERENCES contract(id),
-    document_id INTEGER REFERENCES document(id),
-    ops_owner_id INTEGER,
-    confirmed INTEGER DEFAULT 0,
-    confirmed_at TEXT,
-    confirmed_by INTEGER,
+    bo_id INTEGER REFERENCES bo(id),
+    channel TEXT,
+    url TEXT,
+    event_name TEXT,
+    found_at TEXT,
+    excerpt TEXT,
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
-CREATE TABLE IF NOT EXISTS esrm_case (
+-- BTG 참가 자격 조건
+CREATE TABLE IF NOT EXISTS bo_requirement (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    case_id TEXT UNIQUE,
-    contract_id INTEGER REFERENCES contract(id),
-    client_id INTEGER REFERENCES client(id),
-    module_code TEXT,
-    request_type TEXT,
-    requested_at TEXT,
-    status TEXT,                          -- OPEN / IN_PROGRESS / DONE / CANCELLED
-    completed_at TEXT,
-    in_scope INTEGER DEFAULT 1,
-    csat REAL
-);
-CREATE INDEX IF NOT EXISTS ix_case_contract ON esrm_case(contract_id, requested_at);
-
-CREATE TABLE IF NOT EXISTS sync_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT,                            -- BO_COLLECT / ESRM_SYNC / ESRM_EXPORT / ALERT_SCAN / OPP_SCAN / ANOMALY_SCAN / AUTO_REPORT
-    status TEXT,
-    count INTEGER DEFAULT 0,
-    message TEXT,
-    payload TEXT,
-    user_id INTEGER,
-    at TEXT DEFAULT (datetime('now','localtime'))
+    bo_id INTEGER REFERENCES bo(id),
+    category TEXT,
+    name TEXT,
+    required INTEGER DEFAULT 1,
+    status TEXT DEFAULT 'UNKNOWN',   -- MET / UNMET / UNKNOWN
+    evidence TEXT,
+    capability_id INTEGER,
+    checked_by INTEGER,
+    checked_at TEXT
 );
 
-CREATE TABLE IF NOT EXISTS anomaly (
+-- 자사 역량 DB
+CREATE TABLE IF NOT EXISTS company_capability (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    contract_id INTEGER REFERENCES contract(id),
-    rule_code TEXT,
-    severity TEXT,                        -- HIGH / MEDIUM / LOW
+    category TEXT,                   -- QUAL / RECORD / STAFF / LANG / LICENSE / REGION
+    name TEXT NOT NULL,
     detail TEXT,
-    recommendation TEXT,
-    ref_key TEXT,
-    status TEXT DEFAULT 'OPEN',
-    detected_at TEXT DEFAULT (datetime('now','localtime')),
-    resolved_note TEXT,
-    resolved_at TEXT,
-    resolved_by INTEGER
+    evidence_date TEXT,
+    owner_id INTEGER,
+    is_active INTEGER DEFAULT 1
 );
-CREATE INDEX IF NOT EXISTS ix_anomaly_ref ON anomaly(ref_key);
 
-CREATE TABLE IF NOT EXISTS report (
+-- 서비스 큐레이션 결과
+CREATE TABLE IF NOT EXISTS bo_recommendation (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    contract_id INTEGER REFERENCES contract(id),
-    period_type TEXT,                     -- MONTHLY / QUARTERLY / FINAL
-    period_start TEXT,
-    period_end TEXT,
-    title TEXT,
-    kpi_json TEXT,
-    insight_json TEXT,
-    approval_status TEXT DEFAULT 'DRAFT',
-    requested_by INTEGER,
-    reviewer_id INTEGER,
-    reviewed_at TEXT,
-    review_comment TEXT,
-    submitted_at TEXT,
-    auto_generated INTEGER DEFAULT 0,
+    bo_id INTEGER REFERENCES bo(id),
+    module_code TEXT,
+    level TEXT,                      -- REQUIRED / OPTIONAL / EXCLUDED / CHECK
+    rationale TEXT,
+    headcount INTEGER,
+    months INTEGER,
+    qty INTEGER,
+    scope_note TEXT,
+    is_manual INTEGER DEFAULT 0,
+    change_reason TEXT,
+    updated_at TEXT
+);
+
+-- 고객용 견적 (버전 관리)
+CREATE TABLE IF NOT EXISTS bo_estimate (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER REFERENCES bo(id),
+    version INTEGER DEFAULT 1,
+    lines_json TEXT,
+    subtotal INTEGER,
+    discount_rate REAL DEFAULT 0,
+    discount_amount INTEGER DEFAULT 0,
+    supply_amount INTEGER,
+    vat_applied INTEGER DEFAULT 1,
+    vat INTEGER,
+    total INTEGER,
+    unconfirmed_count INTEGER DEFAULT 0,
+    valid_until TEXT,
+    terms TEXT,
+    note TEXT,
     created_by INTEGER,
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
-CREATE TABLE IF NOT EXISTS opportunity (
+-- 사업성 원가 항목 (기본 시나리오)
+CREATE TABLE IF NOT EXISTS cost_item (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER REFERENCES client(id),
-    contract_id INTEGER REFERENCES contract(id),
-    opp_type TEXT,                        -- UPSELL / CROSS_SELL / RENEWAL / ADD_ON
-    module_code TEXT,
-    title TEXT,
+    bo_id INTEGER REFERENCES bo(id),
+    category TEXT,                   -- LABOR / OUTSOURCE / DIRECT / INDIRECT
+    name TEXT,
+    amount INTEGER,                  -- NULL = 미확정
+    hours REAL
+);
+
+-- 시나리오 (보수적·기본·낙관적)
+CREATE TABLE IF NOT EXISTS bo_scenario (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER REFERENCES bo(id),
+    scenario TEXT,                   -- CONSERVATIVE / BASE / OPTIMISTIC
+    headcount INTEGER,
+    months INTEGER,
+    revenue INTEGER,
+    cost INTEGER,
+    hours REAL,
+    UNIQUE (bo_id, scenario)
+);
+
+-- 타 사업부 연계
+CREATE TABLE IF NOT EXISTS cross_sell (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER REFERENCES bo(id),
+    division TEXT,                   -- MOVING / REALESTATE / OTHER
+    direction TEXT DEFAULT 'OUT',    -- OUT: 릴로→타 사업부 / IN: 타 사업부 고객 역발굴
     rationale TEXT,
-    expected_amount INTEGER DEFAULT 0,
-    direction TEXT,                       -- EXPAND / KEEP / RESTRUCTURE
-    status TEXT DEFAULT 'OPEN',           -- OPEN / IN_PROGRESS / WON / LOST
-    owner_id INTEGER,
-    deal_id INTEGER,
-    ref_key TEXT,
+    expected_revenue INTEGER,
+    collab_needs TEXT,
+    status TEXT DEFAULT 'PROPOSED',  -- PROPOSED / REQUESTED / REPLIED / WON / LOST
+    requested_at TEXT,
+    replied_at TEXT,
+    partner_owner TEXT,
+    result TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- 영업 활동 (기업 단위)
+CREATE TABLE IF NOT EXISTS sales_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER REFERENCES bo(id),
+    type TEXT,
+    occurred_at TEXT,
+    summary TEXT,
+    feedback TEXT,
+    next_action TEXT,
+    next_due TEXT,
+    created_by INTEGER,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- 영업 문서 (내부 보고서·품의 / 외부 제안서·견적서)
+CREATE TABLE IF NOT EXISTS sales_doc (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_no TEXT UNIQUE,
+    bo_id INTEGER REFERENCES bo(id),
+    audience TEXT NOT NULL,          -- INTERNAL / EXTERNAL
+    doc_type TEXT NOT NULL,
+    title TEXT,
+    status TEXT DEFAULT 'WRITING',
+    version INTEGER DEFAULT 1,
+    approved_version INTEGER,
+    approval_required INTEGER DEFAULT 1,
+    author_id INTEGER,
+    reviewer_id INTEGER,
+    approver_id INTEGER,
+    needs_update INTEGER DEFAULT 0,
+    update_reason TEXT,
+    revision_note TEXT,
+    internal_note TEXT,
+    estimate_id INTEGER,
+    compare_bo_ids TEXT,             -- 복수 BO 비교 자료
+    requested_at TEXT,
+    reviewed_at TEXT,
+    submitted_at TEXT,
+    approved_at TEXT,
+    planned_send_at TEXT,
+    sent_at TEXT,
+    is_deleted INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime')),
     updated_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_doc_bo ON sales_doc(bo_id, audience);
+
+CREATE TABLE IF NOT EXISTS sales_doc_version (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER REFERENCES sales_doc(id),
+    version INTEGER,
+    title TEXT,
+    content_json TEXT,
+    estimate_id INTEGER,
+    analysis_stamp TEXT,             -- 작성 시점 BO 분석 시각
+    is_approved INTEGER DEFAULT 0,
+    created_by INTEGER,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS approval_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER REFERENCES sales_doc(id),
+    version INTEGER,
+    from_status TEXT,
+    to_status TEXT,
+    action TEXT,
+    comment TEXT,
+    user_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- 점수 산정·수동 조정 이력
+CREATE TABLE IF NOT EXISTS score_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER REFERENCES bo(id),
+    score REAL,
+    grade TEXT,
+    rank_status TEXT,
+    rule_version INTEGER,
+    reason TEXT,
+    user_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- 발굴 채널 바로가기 (관리자 등록 URL)
+CREATE TABLE IF NOT EXISTS source_link (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    category TEXT,
+    segment TEXT,                    -- BTB / BTG / ALL
+    url TEXT,
+    sort INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS task (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bo_id INTEGER,
     client_id INTEGER,
-    deal_id INTEGER,
     contract_id INTEGER,
+    doc_id INTEGER,
     title TEXT,
     due_date TEXT,
     assignee_id INTEGER,
-    source TEXT DEFAULT 'MANUAL',         -- AUTO / MANUAL
+    source TEXT DEFAULT 'MANUAL',    -- AUTO / MANUAL
     rule_code TEXT,
-    status TEXT DEFAULT 'OPEN',           -- OPEN / DONE
+    status TEXT DEFAULT 'OPEN',      -- OPEN / DONE
     created_at TEXT DEFAULT (datetime('now','localtime')),
     done_at TEXT
 );
@@ -418,54 +410,6 @@ CREATE TABLE IF NOT EXISTS notification (
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_noti_user ON notification(user_id, is_read);
-
--- BTG: 공공기관 입찰 공고 (가상 나라장터 등 승인된 공고 데이터)
-CREATE TABLE IF NOT EXISTS bid_notice (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    notice_no TEXT UNIQUE,
-    client_id INTEGER REFERENCES client(id),   -- 발주 기관 (segment = BTG)
-    title TEXT,
-    category TEXT,                             -- 외국인 초청 / 국제교류 / 생활정착 / 출입국 지원 / 문화체험 / 성과교류회
-    budget INTEGER DEFAULT 0,
-    period_months INTEGER DEFAULT 12,
-    headcount INTEGER DEFAULT 0,
-    deadline TEXT,
-    notice_url TEXT,
-    source_name TEXT,
-    collected_at TEXT,
-    verified_at TEXT,
-    quals_json TEXT,                           -- [{name, status: MET/UNKNOWN/UNMET, note}]
-    tasks_json TEXT,                           -- [{req, item, method}] 과업 요구사항 ↔ 수행 항목 대응표
-    score REAL DEFAULT 0,
-    grade TEXT,
-    score_detail TEXT,
-    status TEXT DEFAULT 'NEW',                 -- NEW / REVIEWING / GO / NO_GO / SUBMITTED / WON / LOST / WATCH
-    decision_note TEXT,
-    decided_by INTEGER,
-    decided_at TEXT,
-    owner_id INTEGER REFERENCES user(id),
-    proposal_json TEXT,
-    contract_id INTEGER,
-    parent_id INTEGER,                         -- 차기 공고 후보: 원 사업
-    watch_date TEXT,                           -- 차기 공고 확인 예정일
-    is_deleted INTEGER DEFAULT 0,
-    created_at TEXT DEFAULT (datetime('now','localtime')),
-    updated_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
--- BTG: 계약별 산출물·검수
-CREATE TABLE IF NOT EXISTS deliverable (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    contract_id INTEGER REFERENCES contract(id),
-    seq INTEGER,
-    name TEXT,
-    task_item TEXT,
-    due_date TEXT,
-    status TEXT DEFAULT 'PLANNED',             -- PLANNED / DONE
-    done_at TEXT,
-    inspected INTEGER DEFAULT 0,
-    evidence TEXT
-);
 
 CREATE TABLE IF NOT EXISTS job_state (
     job TEXT PRIMARY KEY,

@@ -1,0 +1,16 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}재계약·추가 영업{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">재계약·추가 영업</h1><div class="page-sub">계약 종료 90·60·30일 전 알림과 후속 BO 추천. 재계약은 자동 확정하지 않습니다.</div></div>
+  {% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/followup/scan">{{ M.csrf() }}<button class="btn btn-sm btn-navy">계약 종료 점검 실행</button></form>{% endif %}
+</div>
+<div class="card mb-3"><table class="table"><thead><tr><th>계약</th><th>고객사</th><th>패키지·서비스</th><th>종료일</th><th>상태</th><th>종료 사유 · 재접근 전략</th><th>후속 BO</th></tr></thead><tbody>
+{% for c in rows %}<tr><td>{{ c.contract_code }}<div class="small-muted">{{ c.title }}</div></td><td>{{ c.client_name }}</td><td class="small">{{ C.PACKAGES.get(c.package, c.package or '-') }}<div>{{ c.services|join(', ') }}</div></td>
+  <td>{{ c.end_date }} {{ M.dday(c.d_day) }}</td><td>{{ C.CONTRACT_STATUS.get(c.status) }}</td><td class="small">{{ c.end_reason or '-' }}{% if c.strategy %}<div class="text-primary">{{ c.strategy }}</div>{% endif %}</td>
+  <td class="small">{% for f in c.open_followups %}<a href="/bo/{{ f.id }}">{{ f.bo_code }}</a> {{ C.FOLLOWUP_KINDS.get(f.followup_kind, '') }} ({{ f.grade }})<br>{% else %}-{% endfor %}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">계약이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+<div class="card"><div class="card-header">타 사업부 연계 (별도 매출)</div><table class="table table-sm"><tbody>
+{% for x in cross %}<tr><td><a href="/bo/{{ x.bo_id }}?tab=cross">{{ x.bo_code }}</a> {{ x.client_name }}</td><td>{{ C.DIVISIONS[x.division] }}</td><td class="small">{{ x.rationale }}</td><td>{{ x.expected_revenue|money }}</td><td>{{ C.CROSS_STATUS[x.status] }}</td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

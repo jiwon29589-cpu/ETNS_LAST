@@ -45,48 +45,14 @@ def init_schema():
     get_db().commit()
 
 
-# 기존 DB에 새 컬럼을 추가하기 위한 경량 마이그레이션 (테이블은 schema.sql의 IF NOT EXISTS로 생성)
-_MIGRATIONS = [
-    ("client", "segment", "TEXT DEFAULT 'BTB'"),
-    ("client", "rebo_at", "TEXT"),
-    ("client", "rebo_note", "TEXT"),
-    ("bo_signal", "verified_at", "TEXT"),
-    ("bo_signal", "verified_by", "INTEGER"),
-    ("contract", "esrm_pulled_at", "TEXT"),
-    ("contract", "bid_id", "INTEGER"),
-]
-
-
 def migrate():
+    """SQLite: schema.sql 의 CREATE IF NOT EXISTS 로 새 테이블을 보강한다. PostgreSQL은 supabase/migrations 로 관리."""
     if is_pg():
-        return  # PostgreSQL 스키마는 supabase/migrations 로 관리
+        return
     db = get_db()
-    if not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='user'").fetchone():
+    if not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='bo'").fetchone():
         return
     init_schema()
-    for table, col, ddl in _MIGRATIONS:
-        cols = [r["name"] for r in db.execute(f"PRAGMA table_info({table})").fetchall()]
-        if col not in cols:
-            db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
-    if not db.execute("SELECT key FROM rule_config WHERE key = 'w_signal'").fetchone():
-        for k, v, g, d in NEW_RULES:
-            db.execute("INSERT OR IGNORE INTO rule_config (key, value, grp, description) VALUES (?, ?, ?, ?)", (k, v, g, d))
-        db.execute("DELETE FROM rule_config WHERE key = 'w_demand'")
-        db.execute("UPDATE rule_config SET value = '30', description = 'BTB 점수 — 서비스 적합성 배점' WHERE key = 'w_fit'")
-        db.execute("UPDATE rule_config SET value = '20', description = 'BTB 점수 — 시급성 배점' WHERE key = 'w_urgency'")
-    db.commit()
-
-
-# 제안서 기준 점수 산식 (가설): BTB 35/30/20/15, BTG 40/25/20/15
-NEW_RULES = [
-    ("w_signal", "35", "BO_SCORE", "BTB 점수 — 수요 신호 배점"),
-    ("w_access", "15", "BO_SCORE", "BTB 점수 — 접근 가능성 배점"),
-    ("g_task", "40", "BTG_SCORE", "BTG 적합도 — 과업 적합성 배점"),
-    ("g_ops", "25", "BTG_SCORE", "BTG 적합도 — 운영 역량 배점"),
-    ("g_profit", "20", "BTG_SCORE", "BTG 적합도 — 수익성 검토 배점"),
-    ("g_ready", "15", "BTG_SCORE", "BTG 적합도 — 준비 가능성 배점"),
-    ("verify_days", "30", "BO_SCORE", "출처 확인 유효 기간 (일) — 초과 시 미확인 처리"),
-]
 
 
 def q(sql, args=()):

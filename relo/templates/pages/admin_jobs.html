@@ -1,25 +1,11 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}배치·연동 관리{% endblock %}
+{% block title %}배치 작업{% endblock %}
 {% block content %}
-<h1 class="page-title mb-1">배치·연동 관리</h1>
-<div class="page-sub mb-3">외부 데이터·ESRM 연동은 승인된 API 확보 전까지 가상(Mock) 어댑터로 동작합니다. 스케줄러가 주기적으로 실행하며, 아래에서 즉시 실행할 수 있습니다.</div>
-<div class="row g-3 mb-3">
-  <div class="col-lg-8"><div class="card"><table class="table"><thead><tr><th>작업</th><th>최근 실행</th><th>결과</th><th></th></tr></thead><tbody>
-  {% for job, (desc, fn, kind) in jobs.items() %}{% set s = state.get(job) %}
-  <tr><td class="fw-semibold">{{ desc }}<div class="small-muted"><code>{{ job }}</code></div></td><td class="small">{{ s.last_run if s else '-' }}</td><td class="small">{{ s.last_result if s else '-' }}</td>
-    <td><form method="post">{{ M.csrf() }}<input type="hidden" name="job" value="{{ job }}"><button class="btn btn-sm btn-navy text-nowrap">지금 실행</button></form></td></tr>
-  {% endfor %}</tbody></table></div></div>
-  <div class="col-lg-4">
-    <div class="card mb-3"><div class="card-header">기준일 시뮬레이션</div><div class="card-body small">
-      <p>계약 만료 D-90/60/30 알림, 재계약 기회 등 날짜 기반 기능을 검증할 때 기준일을 바꿀 수 있습니다. 설정 후 '알림 점검'과 '기회 스캔'을 실행하세요.</p>
-      <form method="post" class="input-group input-group-sm">{{ M.csrf() }}<input type="hidden" name="job" value="SIM_DATE"><input type="date" class="form-control" name="sim_date" value="{{ sim or '' }}"><button class="btn btn-navy">적용</button></form>
-      {% if sim %}<form method="post" class="mt-2">{{ M.csrf() }}<input type="hidden" name="job" value="SIM_DATE"><input type="hidden" name="sim_date" value=""><button class="btn btn-sm btn-outline-secondary w-100">시뮬레이션 해제 (실제 날짜 사용)</button></form>{% endif %}
-    </div></div>
-    {% if has_role('ADMIN') %}<div class="card"><div class="card-header">데이터베이스</div><div class="card-body"><form method="post" action="/admin/backup">{{ M.csrf() }}<button class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-database-down"></i> DB 백업 (backups 폴더)</button></form></div></div>{% endif %}
-  </div>
-</div>
-<div class="card"><div class="card-header">실행·연동 로그 (최근 40건)</div><table class="table table-sm"><thead><tr><th>일시</th><th>구분</th><th>상태</th><th>건수</th><th>내용</th><th>실행자</th></tr></thead><tbody>
-{% for l in logs %}<tr><td class="small">{{ l.at }}</td><td><code>{{ l.kind }}</code></td><td>{{ l.status }}</td><td>{{ l.count }}</td><td class="small">{{ l.message }}</td><td>{{ l.user_name or '스케줄러' }}</td></tr>{% endfor %}
-</tbody></table></div>
+<h1 class="page-title mb-1">배치 작업</h1>
+<div class="page-sub mb-3">서버리스 환경에서는 자동 스케줄러가 꺼져 있으므로 여기서 수동 실행합니다.</div>
+<div class="card mb-3"><table class="table"><tbody>{% for k, (desc, fn) in jobs.items() %}<tr><td><b>{{ desc }}</b><div class="small-muted">{{ k }}</div></td><td class="small">{{ state[k].last_run if k in state else '미실행' }}<div>{{ state[k].last_result if k in state else '' }}</div></td>
+<td><form method="post">{{ M.csrf() }}<input type="hidden" name="job" value="{{ k }}"><button class="btn btn-sm btn-navy">실행</button></form></td></tr>{% endfor %}</tbody></table></div>
+<form method="post" class="card card-body" style="max-width:480px">{{ M.csrf() }}<input type="hidden" name="job" value="SIM_DATE">
+<label class="form-label">기준일 시뮬레이션 (비우면 해제)</label><div class="d-flex gap-2"><input class="form-control form-control-sm" name="sim_date" value="{{ sim or '' }}" placeholder="YYYY-MM-DD"><button class="btn btn-sm btn-outline-secondary">적용</button></div></form>
 {% endblock %}

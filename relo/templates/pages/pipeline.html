@@ -1,0 +1,12 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}파이프라인{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">영업 파이프라인</h1><div class="page-sub">유형별 영업 단계. 단계 변경은 BO 화면에서 합니다. <a href="/clients/">고객사 목록 →</a></div></div>
+  <div class="btn-group btn-group-sm">{% for k, v in C.BO_TYPES.items() %}<a class="btn btn-outline-secondary {{ 'active' if t == k }}" href="?type={{ k }}">{{ v }}</a>{% endfor %}</div>
+</div>
+<div class="kanban">{% for code, label, items in cols %}<div class="col"><div class="col-head"><span>{{ label }}</span><span>{{ items|length }}</span></div>
+  {% for b in items %}<a class="deal d-block text-decoration-none text-reset" href="/bo/{{ b.id }}">{{ M.grade(b.grade) }} <b>{{ b.client_name }}</b><div class="small-muted">{{ b.title }}</div><div class="small">{{ (b.proposal_amount if b.bo_type == 'BTG' else b.expected_revenue)|money }} {{ M.dday(b.d_day) }} {{ M.rank(b.rank_status) if b.rank_status != 'RANKED' }}</div></a>{% endfor %}
+</div>{% endfor %}</div>
+{% endblock %}

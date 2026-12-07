@@ -1,0 +1,11 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}문서 양식{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">문서 양식·운영 설정</h1>
+<div class="page-sub mb-3">외부 문서의 회사 소개 문구, 머리글, 견적 조건, 승인 필요 여부를 관리합니다.</div>
+<form method="post" class="card card-body">{{ M.csrf() }}
+{% for r in rows %}<label class="form-label mt-2">{{ r.description }} <code class="small">{{ r.key }}</code></label>
+{% if (r.value or '')|length > 60 %}<textarea class="form-control form-control-sm" name="{{ r.key }}" rows="3">{{ r.value }}</textarea>{% else %}<input class="form-control form-control-sm" name="{{ r.key }}" value="{{ r.value or '' }}">{% endif %}{% endfor %}
+<div class="mt-3"><button class="btn btn-navy">저장</button></div></form>
+{% endblock %}

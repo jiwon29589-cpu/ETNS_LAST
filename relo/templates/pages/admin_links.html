@@ -1,0 +1,15 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}발굴 링크{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">발굴 채널 링크</h1>
+<div class="page-sub mb-3">BO 목록 상단 바로가기에 표시됩니다. 자동 수집은 하지 않습니다.</div>
+<form method="post" class="card card-body mb-3">{{ M.csrf() }}<div class="row g-2">
+<div class="col-md-3"><input class="form-control form-control-sm" name="name" placeholder="이름"></div>
+<div class="col-md-2"><input class="form-control form-control-sm" name="category" placeholder="분류"></div>
+<div class="col-md-2"><select class="form-select form-select-sm" name="segment"><option>ALL</option><option>BTB</option><option>BTG</option></select></div>
+<div class="col-md-4"><input class="form-control form-control-sm" name="url" placeholder="https://"></div>
+<div class="col-md-1"><button class="btn btn-sm btn-navy w-100">추가</button></div></div></form>
+<div class="card"><table class="table"><tbody>{% for r in rows %}<tr class="{{ 'text-muted' if not r.is_active }}"><td>{{ r.segment }}</td><td>{{ r.name }}</td><td>{{ r.category or '' }}</td><td><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.url }}</a></td>
+<td><form method="post">{{ M.csrf() }}<input type="hidden" name="toggle" value="{{ r.id }}"><button class="btn btn-sm btn-outline-secondary">{{ '비활성' if r.is_active else '활성' }}</button></form></td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

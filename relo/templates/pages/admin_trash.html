@@ -4,7 +4,7 @@
 {% block content %}
 <h1 class="page-title mb-1">휴지통</h1>
 <div class="page-sub mb-3">삭제는 소프트 삭제로 처리됩니다. 관리자만 복구할 수 있습니다.</div>
-{% set names = {'client':'고객사','deal':'영업 딜','document':'문서','contract':'계약'} %}
+{% set names = {'client':'고객사','bo':'BO','sales_doc':'문서','contract':'계약'} %}
 {% for table, rows in data.items() %}
 <div class="card mb-3"><div class="card-header">{{ names[table] }} ({{ rows|length }})</div><table class="table"><tbody>
 {% for r in rows %}<tr><td><code>{{ r.code }}</code></td><td>{{ r.title }}</td><td class="small-muted">{{ r.updated_at }}</td><td class="text-end"><form method="post">{{ M.csrf() }}<input type="hidden" name="table" value="{{ table }}"><input type="hidden" name="id" value="{{ r.id }}"><button class="btn btn-sm btn-outline-primary">복구</button></form></td></tr>

@@ -1,18 +1,14 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}규칙·가중치{% endblock %}
+{% block title %}평가 기준{% endblock %}
 {% block content %}
-<h1 class="page-title mb-1">규칙 기반 알고리즘 설정</h1>
-<div class="page-sub mb-3">BO 점수 가중치, 큐레이션 기준, 견적 할인율, 기회 발굴 기준을 조정합니다. BO 점수 관련 값을 바꾸면 전체 BO 점수가 즉시 다시 계산됩니다.</div>
-{% set names = {'BO_SCORE':'BTB 후보 점수 (가설 35/30/20/15)','BTG_SCORE':'BTG 적합도 (가설 40/25/20/15)','CURATION':'서비스 큐레이션','QUOTE':'견적','OPPORTUNITY':'추가 영업·재계약'} %}
-<form method="post">{{ M.csrf() }}
-<div class="row g-3">
-{% for grp, rows in groups.items() %}
-  <div class="col-lg-6"><div class="card h-100"><div class="card-header">{{ names.get(grp, grp) }}</div><table class="table"><tbody>
-    {% for r in rows %}<tr><td>{{ r.description }}<div class="small-muted"><code>{{ r.key }}</code></div></td><td style="width:140px"><input class="form-control form-control-sm" name="{{ r.key }}" value="{{ r.value }}" {{ 'readonly' if not has_role('ADMIN','SALES_LEAD') }}></td></tr>{% endfor %}
-  </tbody></table></div></div>
-{% endfor %}
-</div>
-<div class="text-end mt-3"><button class="btn btn-navy">저장</button></div>
-</form>
+<h1 class="page-title mb-1">평가 기준 <span class="badge text-bg-light border">규칙 v{{ version }}</span></h1>
+<div class="page-sub mb-3">유형별 배점·등급 기준을 바꾸면 규칙 버전이 올라가고 전체 BO를 다시 평가합니다. 변경 이력이 남습니다.</div>
+<form method="post">{{ M.csrf() }}<div class="row g-3">
+{% for grp, rows in groups.items() %}<div class="col-lg-4"><div class="card h-100"><div class="card-header">{{ {'SCORE_BTB':'BTB 신규 BO 배점','SCORE_BTG':'BTG 입찰 BO 배점','SCORE_FOLLOWUP':'후속 BO 배점','GRADE':'등급·잠정 점수','DOC':'문서·운영'}.get(grp, grp) }}</div><table class="table table-sm"><tbody>
+{% for r in rows %}<tr><td class="small">{{ r.description }}<div class="small-muted"><code>{{ r.key }}</code></div></td><td style="width:120px"><input class="form-control form-control-sm" name="{{ r.key }}" value="{{ r.value }}"></td></tr>{% endfor %}
+</tbody></table></div></div>{% endfor %}</div>
+<div class="text-end mt-3"><button class="btn btn-navy">저장 및 전체 재평가</button></div></form>
+<div class="card mt-3"><div class="card-header">규칙 변경 이력</div><table class="table table-sm"><tbody>
+{% for h in hist %}<tr><td>v{{ h.version }}</td><td class="small">{{ h.at }}</td><td>{{ h.user_name or '' }}</td><td class="small"><code>{{ h.changes }}</code></td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

@@ -1,0 +1,7 @@
+{% extends "layout/base.html" %}
+{% block title %}품의용 텍스트{% endblock %}
+{% block content %}
+<h1 class="page-title mb-2">품의용 텍스트 — {{ d.doc_no }}</h1>
+<div class="page-sub mb-2">전체 선택 후 복사해 사내 결재 시스템에 붙여넣으세요. <a href="/docs/{{ d.id }}">문서로 돌아가기</a></div>
+<textarea class="form-control" rows="30" readonly onclick="this.select()">{{ text }}</textarea>
+{% endblock %}

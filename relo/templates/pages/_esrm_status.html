@@ -1,5 +1,0 @@
-<div class="alert {{ 'alert-danger' if last and last.status == 'ERROR' else 'alert-light border' }} py-2 small d-flex flex-wrap gap-3 align-items-center">
-  <span class="badge text-bg-secondary">모의 데이터</span>
-  <span>실제 ESRM 연동은 미구현입니다. 승인된 집계·최소 필드(고객사 ID, 계약 ID, 모듈, 요청 유형, 접수·완료일, 상태, 범위 내외, 만족도)만 다루며 이름·여권번호 등은 받지 않습니다.</span>
-  {% if last %}<span class="ms-auto">최근 시도 {{ last.at }} · {% if last.status == 'ERROR' %}<strong class="text-danger">실패</strong> — 기존 데이터 보존{% else %}<span class="text-success">성공</span>{% endif %}</span>{% endif %}
-</div>

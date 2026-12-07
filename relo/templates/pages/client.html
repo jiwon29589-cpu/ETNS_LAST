@@ -1,0 +1,13 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">{{ c.name }}</h1>
+<div class="page-sub mb-3">{{ c.client_code }} · {{ c.segment }} · {{ c.industry or '-' }} · {{ c.size or '-' }} · {{ c.country or '-' }}{% if c.is_virtual %} · 가상 데이터{% endif %}</div>
+<div class="card mb-3"><div class="card-header">BO ({{ bos|length }})</div><table class="table"><tbody>
+{% for b in bos %}<tr><td>{{ M.grade(b.grade) }}</td><td><a href="/bo/{{ b.id }}">{{ b.bo_code }}</a> {{ b.title }}</td><td>{{ M.type_badge(b.bo_type) }}</td><td>{{ b.stage_label }}</td><td>{{ M.rank(b.rank_status) }}</td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+<div class="card mb-3"><div class="card-header">계약</div><table class="table"><tbody>
+{% for ct in cts %}<tr><td>{{ ct.contract_code }}</td><td>{{ ct.title }}</td><td>{{ ct.start_date }} ~ {{ ct.end_date }}</td><td>{{ ct.amount|won }}</td><td>{{ C.CONTRACT_STATUS.get(ct.status) }}</td></tr>{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+<div class="card"><div class="card-header">최근 영업 활동</div><ul class="list-group list-group-flush small">
+{% for a in acts %}<li class="list-group-item">{{ a.occurred_at }} · {{ a.bo_code }} · {{ C.ACTIVITY_TYPES.get(a.type) }} · {{ a.summary }}</li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
+{% endblock %}

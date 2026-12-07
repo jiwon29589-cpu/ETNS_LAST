@@ -85,3 +85,9 @@ body.collapsed .main { margin-left: 64px; }
 .bid-SUBMITTED { background: #e3e0f5; color: #4b3d8f; } .bid-WON { background: #1f8f55; color: #fff; }
 .bid-LOST { background: #f6dedb; color: #9b3a2c; } .bid-WATCH { background: #dcf1f3; color: #22717a; }
 .step-next { background: #fffaf0; }
+
+.grade-S { background: #c8553d; }
+.kanban .col { flex: 0 0 210px; }
+.pre { white-space: pre-wrap; }
+.empty { color:#8593a3; text-align:center; padding: 18px; }
+.small-muted { color:#8593a3; font-size:12px; }

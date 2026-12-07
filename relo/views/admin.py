@@ -9,8 +9,10 @@ from werkzeug.security import generate_password_hash
 from ..auth import LEAD_ROLES, roles_required
 from ..constants import ROLES
 from ..db import audit, cfg, commit, ex, get_db, insert, is_pg, now_str, q, q1, update
-from ..services import bo as bo_svc
-from ..services.jobs import JOBS, run_job
+import json
+
+from ..si import scoring
+from ..si.jobs import JOBS, run_job
 from ._util import back, paginate, to_int
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -72,11 +74,11 @@ def modules():
     if request.method == "POST":
         for m in q("SELECT * FROM service_module"):
             c = m["code"]
+            pv = (request.form.get(f"price_{c}") or "").replace(",", "").strip()
             data = {"name": request.form.get(f"name_{c}", m["name"]),
-                    "unit_price": to_int(request.form.get(f"price_{c}"), m["unit_price"]),
+                    "unit_price": int(pv) if pv.isdigit() else None,
                     "unit_type": request.form.get(f"unit_{c}", m["unit_type"]),
-                    "sla_days": to_int(request.form.get(f"sla_{c}"), m["sla_days"]),
-                    "description": request.form.get(f"desc_{c}", m["description"]),
+                    "scope": request.form.get(f"scope_{c}", m["scope"]),
                     "is_active": 1 if request.form.get(f"active_{c}") else 0}
             changed = {k: v for k, v in data.items() if m[k] != v}
             if changed:
@@ -97,7 +99,7 @@ def rules():
             v = request.form.get(r["key"])
             if v is not None and v.strip() != (r["value"] or ""):
                 try:
-                    float(v)
+                    float(v) if (r["grp"] or "").startswith(("SCORE", "GRADE")) else None
                 except ValueError:
                     flash(f"'{r['description']}' 값은 숫자여야 합니다.", "danger")
                     return redirect(url_for("admin.rules"))
@@ -105,12 +107,12 @@ def rules():
                 changed[r["key"]] = v.strip()
         if changed:
             audit("UPDATE", "rule_config", None, changed)
-            n = bo_svc.rescore_all() if any(k.startswith(("w_", "grade_", "verify_")) for k in changed) else 0
-            if any(k.startswith(("g_", "grade_")) for k in changed):
-                from ..services import btg as btg_svc
-                n += btg_svc.rescore_all()
+            ver = int(float(cfg("rule_version", "1"))) + 1
+            update("rule_config", "rule_version", {"value": str(ver)}, pk="key")
+            insert("rule_history", {"version": ver, "changes": json.dumps(changed, ensure_ascii=False), "user_id": session["uid"], "at": now_str()})
+            n = scoring.rescore_all(session["uid"], f"평가 규칙 v{ver} 적용")
             commit()
-            flash("규칙 값을 저장했습니다." + (f" BO 점수 {n}건을 다시 계산했습니다." if n else ""), "success")
+            flash(f"규칙 v{ver}로 저장하고 BO {n}건을 다시 평가했습니다.", "success")
         else:
             flash("변경된 값이 없습니다.", "info")
         return redirect(url_for("admin.rules"))
@@ -118,7 +120,8 @@ def rules():
     groups = {}
     for r in rows:
         groups.setdefault(r["grp"], []).append(r)
-    return render_template("pages/admin_rules.html", groups=groups)
+    hist = q("SELECT h.*, u.name AS user_name FROM rule_history h LEFT JOIN user u ON u.id = h.user_id ORDER BY h.id DESC LIMIT 20")
+    return render_template("pages/admin_rules.html", groups=groups, hist=hist, version=cfg("rule_version", "1"))
 
 
 @bp.route("/codes", methods=["GET", "POST"])
@@ -140,7 +143,7 @@ def codes():
                 if any(r[k] != v for k, v in data.items()):
                     update("code_table", r["id"], data)
                     audit("UPDATE", "code_table", r["id"], data)
-            bo_svc.rescore_all()
+            scoring.rescore_all(session["uid"], "코드 변경")
         commit()
         flash("코드를 저장했습니다.", "success")
         return redirect(url_for("admin.codes"))
@@ -175,8 +178,7 @@ def jobs():
             flash(f"{JOBS[job][0]} 실행 — {res}", "success")
         return redirect(url_for("admin.jobs"))
     state = {r["job"]: r for r in q("SELECT * FROM job_state")}
-    logs = q("SELECT s.*, u.name AS user_name FROM sync_log s LEFT JOIN user u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 40")
-    return render_template("pages/admin_jobs.html", jobs=JOBS, state=state, logs=logs, sim=cfg("sim_date"))
+    return render_template("pages/admin_jobs.html", jobs=JOBS, state=state, sim=cfg("sim_date"))
 
 
 @bp.route("/audit")
@@ -206,16 +208,16 @@ def trash():
     if request.method == "POST":
         table = request.form.get("table")
         rid = to_int(request.form.get("id"))
-        if table in ("client", "deal", "document", "contract"):
+        if table in ("client", "bo", "sales_doc", "contract"):
             update(table, rid, {"is_deleted": 0})
             audit("RESTORE", table, rid)
             commit()
             flash("복구했습니다.", "success")
         return redirect(url_for("admin.trash"))
     data = {
-        "client": q("SELECT id, client_code AS code, name AS title, updated_at FROM client WHERE is_deleted = 1 AND merged_into_id IS NULL"),
-        "deal": q("SELECT id, deal_code AS code, title, updated_at FROM deal WHERE is_deleted = 1"),
-        "document": q("SELECT id, doc_type AS code, title, updated_at FROM document WHERE is_deleted = 1"),
+        "client": q("SELECT id, client_code AS code, name AS title, updated_at FROM client WHERE is_deleted = 1"),
+        "bo": q("SELECT id, bo_code AS code, title, updated_at FROM bo WHERE is_deleted = 1"),
+        "sales_doc": q("SELECT id, doc_no AS code, title, updated_at FROM sales_doc WHERE is_deleted = 1"),
         "contract": q("SELECT id, contract_code AS code, title, updated_at FROM contract WHERE is_deleted = 1"),
     }
     return render_template("pages/admin_trash.html", data=data)
@@ -236,3 +238,59 @@ def backup():
     commit()
     flash(f"DB를 백업했습니다: backups/{name}", "success")
     return redirect(back(url_for("admin.jobs")))
+
+
+@bp.route("/capabilities", methods=["GET", "POST"])
+@roles_required("ADMIN", "SALES_LEAD")
+def capabilities():
+    if request.method == "POST":
+        fm = request.form
+        if fm.get("toggle"):
+            r = q1("SELECT * FROM company_capability WHERE id = ?", (to_int(fm.get("toggle")),))
+            if r:
+                update("company_capability", r["id"], {"is_active": 0 if r["is_active"] else 1})
+        elif fm.get("name"):
+            insert("company_capability", {"category": fm.get("category"), "name": fm.get("name"), "detail": fm.get("detail"),
+                                          "evidence_date": fm.get("evidence_date") or None, "owner_id": session["uid"],
+                                          "is_active": 1})
+            audit("CREATE", "company_capability", fm.get("name"))
+        commit()
+        return redirect(url_for("admin.capabilities"))
+    return render_template("pages/admin_caps.html", rows=q("SELECT * FROM company_capability ORDER BY category, id"))
+
+
+@bp.route("/links", methods=["GET", "POST"])
+@roles_required("ADMIN", "SALES_LEAD")
+def links():
+    if request.method == "POST":
+        fm = request.form
+        if fm.get("toggle"):
+            r = q1("SELECT * FROM source_link WHERE id = ?", (to_int(fm.get("toggle")),))
+            if r:
+                update("source_link", r["id"], {"is_active": 0 if r["is_active"] else 1})
+        elif fm.get("name") and (fm.get("url") or "").startswith(("http://", "https://")):
+            insert("source_link", {"name": fm.get("name"), "category": fm.get("category"),
+                                   "segment": fm.get("segment") or "ALL", "url": fm.get("url"),
+                                   "sort": to_int(fm.get("sort"), 99), "is_active": 1})
+            audit("CREATE", "source_link", fm.get("name"))
+        else:
+            flash("이름과 http(s) URL을 입력하세요.", "warning")
+        commit()
+        return redirect(url_for("admin.links"))
+    return render_template("pages/admin_links.html", rows=q("SELECT * FROM source_link ORDER BY segment, sort, id"))
+
+
+@bp.route("/settings", methods=["GET", "POST"])
+@roles_required("ADMIN")
+def settings():
+    keys = q("SELECT * FROM rule_config WHERE grp = 'DOC' ORDER BY key")
+    if request.method == "POST":
+        for r in keys:
+            v = request.form.get(r["key"])
+            if v is not None and v != (r["value"] or ""):
+                update("rule_config", r["key"], {"value": v}, pk="key")
+                audit("UPDATE", "rule_config", r["key"])
+        commit()
+        flash("문서 양식·운영 설정을 저장했습니다.", "success")
+        return redirect(url_for("admin.settings"))
+    return render_template("pages/admin_settings.html", rows=keys)

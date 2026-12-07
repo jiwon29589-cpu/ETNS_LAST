@@ -16,7 +16,7 @@
 <div class="card mb-3"><div class="card-body">
   <form method="post" action="/tasks/new" class="row g-2 align-items-end">{{ M.csrf() }}
     <div class="col-md-4"><label class="form-label">할 일</label><input class="form-control form-control-sm" name="title" required></div>
-    <div class="col-md-3"><label class="form-label">고객사</label><select class="form-select form-select-sm" name="client_id"><option value="">(선택 안 함)</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">BO</label><select class="form-select form-select-sm" name="bo_id"><option value="">(선택 안 함)</option>{% for b in bos %}<option value="{{ b.id }}">{{ b.bo_code }} {{ b.title }}</option>{% endfor %}</select></div>
     <div class="col-md-2"><label class="form-label">기한</label><input type="date" class="form-control form-control-sm" name="due_date" value="{{ today }}"></div>
     <div class="col-md-2"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="assignee_id">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == me.uid }}>{{ u.name }}</option>{% endfor %}</select></div>
     <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">등록</button></div>
@@ -24,12 +24,12 @@
 </div></div>
 {% endif %}
 <div class="card"><table class="table table-hover">
-  <thead><tr><th></th><th>할 일</th><th>고객사</th><th>담당자</th><th>구분</th><th>기한</th></tr></thead><tbody>
+  <thead><tr><th></th><th>할 일</th><th>BO</th><th>담당자</th><th>구분</th><th>기한</th></tr></thead><tbody>
   {% for t in rows %}
   <tr>
     <td style="width:46px"><form method="post" action="/tasks/{{ t.id }}/toggle">{{ M.csrf() }}<button class="btn btn-sm {{ 'btn-outline-success' if t.status == 'OPEN' else 'btn-success' }}" title="{{ '완료 처리' if t.status == 'OPEN' else '다시 열기' }}"><i class="bi bi-check"></i></button></form></td>
     <td>{{ t.title }}</td>
-    <td>{% if t.client_id %}<a href="/clients/{{ t.client_id }}">{{ t.client_name }}</a>{% else %}-{% endif %}{% if t.deal_id %} · <a class="small" href="/deals/{{ t.deal_id }}">딜</a>{% endif %}{% if t.contract_id %} · <a class="small" href="/contracts/{{ t.contract_id }}">계약</a>{% endif %}</td>
+    <td>{% if t.bo_id %}<a href="/bo/{{ t.bo_id }}">{{ t.bo_code }}</a> <span class="small-muted">{{ t.bo_title }}</span>{% else %}-{% endif %}{% if t.doc_id %} · <a class="small" href="/docs/{{ t.doc_id }}">문서</a>{% endif %}</td>
     <td>{{ t.assignee_name or '-' }}</td>
     <td><span class="badge {{ 'text-bg-info' if t.source == 'AUTO' else 'text-bg-light' }}">{{ '자동 추천' if t.source == 'AUTO' else '수동' }}</span></td>
     <td class="{{ 'text-danger fw-semibold' if t.status == 'OPEN' and t.due_date < today|string }}">{{ t.due_date }}</td>

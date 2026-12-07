@@ -1,206 +1,129 @@
-"""코드값과 화면 표시용 라벨."""
+"""코드값과 화면 표시용 라벨 (RELO Sales Intelligence)."""
+
+PLATFORM_NAME = "RELO Sales Intelligence"
 
 ROLES = {
     "ADMIN": "시스템 관리자",
-    "SALES_LEAD": "영업 팀장",
-    "SALES": "영업 담당자",
-    "OPS": "운영 담당자",
+    "APPROVER": "승인권자",
+    "SALES_LEAD": "영업 팀장(검토자)",
+    "SALES": "영업 담당자(작성자)",
     "VIEWER": "조회자",
 }
 
-SIGNAL_TYPES = {
-    "FOREIGN_HIRING": "외국인 채용",
-    "FOREIGN_ENTRY": "외국계 국내 진출",
-    "OVERSEAS_EXPANSION": "국내기업 해외 진출",
-    "EXPAT_DISPATCH": "주재원 파견",
-    "EXISTING_DEMAND": "기존 고객 추가 수요",
+# ---------------------------------------------------------------- BO 유형·단계
+BO_TYPES = {"BTB": "BTB 신규 BO", "BTG": "BTG 입찰 BO", "FOLLOWUP": "기존 고객사 후속 BO"}
+BO_TYPE_SHORT = {"BTB": "BTB", "BTG": "BTG", "FOLLOWUP": "후속"}
+
+STAGES = {
+    "BTB": [("DISCOVERED", "발굴"), ("EVALUATED", "평가"), ("TARGETED", "대상 선정"), ("CONTACTED", "접촉"),
+            ("CONSULTING", "상담"), ("CURATED", "큐레이션"), ("PROPOSED", "제안·견적"), ("NEGOTIATING", "협의"),
+            ("WON", "계약"), ("CLOSED", "종료")],
+    "BTG": [("DISCOVERED", "공고 발굴"), ("QUALIFYING", "자격 검토"), ("EVALUATED", "사업성 평가"),
+            ("GO", "참가 결정"), ("PREPARING", "제안 준비"), ("SUBMITTED", "제출"), ("PRESENTING", "PT·평가"),
+            ("WON", "낙찰"), ("LOST", "미낙찰")],
+    "FOLLOWUP": [("CONFIRMED", "계약 확인"), ("ANALYZING", "수요 분석"), ("PRIORITIZED", "우선순위"),
+                 ("CONTACTED", "접촉"), ("PROPOSED", "추가 제안"), ("WON", "재계약"), ("CLOSED", "종료")],
 }
+STAGE_LABEL = {t: dict(v) for t, v in STAGES.items()}
+TERMINAL_STAGES = {"WON", "LOST", "CLOSED"}
 
-# 제안서 03장: 수요 신호별 추천 접근 / 서비스 (예시)
-SIGNAL_APPROACH = {
-    "FOREIGN_HIRING": ("인사팀 대상 초기정착 패키지", ["IMM", "HOU", "SET"]),
-    "FOREIGN_ENTRY": ("법인 설립·확장 맞춤 패키지", ["LFT", "HOU", "SET", "HOT"]),
-    "OVERSEAS_EXPANSION": ("해외 파견 지원 (필요 시 무빙 연계)", ["OUT", "DEP", "MOV"]),
-    "EXPAT_DISPATCH": ("해외 파견 지원 (필요 시 무빙 연계)", ["OUT", "DEP", "MOV"]),
-    "EXISTING_DEMAND": ("Hotline 또는 추가 모듈 검토 — 계약 범위 확인 후 제안", ["HOT"]),
+BO_STATUS = {"DRAFT": "임시 저장", "ACTIVE": "진행", "CLOSED": "종료"}
+RANK_STATUS = {"RANKED": "순위 산정", "HOLD": "보류(HOLD)", "EXCLUDED": "제외(EXCLUDED)", "CLOSED": "마감·종료"}
+GRADES = ["S", "A", "B", "C"]
+GRADE_COLOR = {"S": "danger", "A": "warning", "B": "primary", "C": "secondary"}
+CONF_LEVEL = {"CONFIRMED": "확정", "ESTIMATED": "추정", "UNVERIFIED": "확인 필요"}
+CONF_COLOR = {"CONFIRMED": "success", "ESTIMATED": "info", "UNVERIFIED": "warning"}
+
+RESULTS = {"WON": "성사", "LOST": "실패·미낙찰", "DROPPED": "보류·종료"}
+
+# 발굴 경로 (검색·필터용 속성)
+CHANNELS = {
+    "G2B": "나라장터", "AGENCY": "기관 자체 공고", "JOB": "채용 플랫폼", "HR_COMMUNITY": "HR 커뮤니티",
+    "FAIR": "박람회·채용행사", "NETWORKING": "HR 네트워킹", "LANDING": "릴로케이션 랜딩페이지",
+    "REFERRAL": "기존 고객사 소개", "INTERNAL_DB": "내부 고객사 DB", "OTHER_DIVISION": "타 사업부 거래 고객사",
+    "NEWS": "기사·보도", "CONTRACT": "기존 계약", "OTHER": "기타",
 }
+OFFLINE_CHANNELS = {"FAIR", "NETWORKING", "REFERRAL", "OTHER_DIVISION"}
 
-SEGMENTS = {"BTB": "BTB 민간기업", "BTG": "BTG 공공기관"}
+TARGET_GROUPS = ["외국인 임직원", "유학생", "연구원", "주재원", "초청 대상자", "해외 파견 인력", "동반 가족", "귀국 예정자"]
 
-# BTB 점수 구분 (가설, 100점)
-BTB_SECTIONS = {"S": "수요 신호", "F": "서비스 적합성", "U": "시급성", "A": "접근 가능성"}
-# BTG 적합도 구분 (가설, 100점)
-BTG_SECTIONS = {"T": "과업 적합성", "O": "운영 역량", "P": "수익성 검토", "R": "준비 가능성"}
+DEMAND_KEYWORDS = ["외국인 채용", "외국인 임직원", "유학생", "연구원", "주재원", "해외 파견", "파견", "비자", "체류",
+                   "정착", "초청", "한국 법인 설립", "법인 설립", "해외 진출", "숙소", "주거", "사택", "귀국",
+                   "동반 가족", "국제교류", "연수", "생활정착", "문화체험", "성과교류회"]
+NEGATION_WORDS = ["없음", "없다", "없으며", "않음", "않는다", "않으며", "제외", "해당 없", "계획 없", "미해당", "불필요"]
 
-QUAL_STATUS = {"MET": "확인", "UNKNOWN": "미확인", "UNMET": "미충족"}
-
-BID_STATUS = {
-    "NEW": "신규 공고",
-    "REVIEWING": "참여 검토",
-    "GO": "참여 확정",
-    "NO_GO": "검토 보류",
-    "SUBMITTED": "제안 제출(기록)",
-    "WON": "낙찰(가상)",
-    "LOST": "미선정",
-    "WATCH": "차기 공고 확인 예정",
+# ---------------------------------------------------------------- BTG 자격
+REQ_CATEGORIES = {
+    "BIZ": "사업자·업종·입찰 등록", "SIZE": "기업 규모", "RECORD": "수행 실적", "LICENSE": "면허·인증",
+    "STAFF": "필수 인력", "REGION": "지역 제한", "JV": "공동수급", "SCHEDULE": "사업 일정", "DOCS": "제출 서류",
 }
+REQ_STATUS = {"MET": "충족", "UNMET": "미충족", "UNKNOWN": "확인 필요"}
+REQ_COLOR = {"MET": "success", "UNMET": "danger", "UNKNOWN": "warning"}
+NOTICE_STATUS = {"OPEN": "공고 중", "AMENDED": "정정 공고", "CANCELLED": "취소 공고"}
+CAPABILITY_CATEGORIES = {"QUAL": "보유 자격", "RECORD": "수행 실적", "STAFF": "인력", "LANG": "언어 역량",
+                         "LICENSE": "면허·인증", "REGION": "지역 거점"}
 
-BID_CATEGORIES = ["외국인 초청", "국제교류", "생활정착", "출입국 지원", "문화체험", "성과교류회"]
-
-# 공공 과업 → 실제 수행 항목 (과업 큐레이션 매핑 대상)
-BTG_TASK_ITEMS = {
-    "IMM": "출입국·체류 행정 지원",
-    "HOU": "숙소·주거 지원",
-    "SET": "생활정착 지원 (계좌·통신·의료)",
-    "HOT": "다국어 상담·긴급 지원",
-    "CUL": "문화체험 프로그램 운영",
-    "EXC": "성과교류회·행사 운영",
-    "EDU": "한국어·적응 교육",
-    "RPT": "결과보고·증빙 관리",
-}
-
-BO_STATUS = {
-    "NEW": "신규",
-    "REVIEWING": "검토중",
-    "QUALIFIED": "적격",
-    "CONVERTED": "영업전환",
-    "DROPPED": "보류/제외",
-}
-
-CLIENT_STATUS = {
-    "PROSPECT": "잠재고객",
-    "SALES": "영업중",
-    "ACTIVE": "계약중",
-    "CHURNED": "이탈",
-}
-
-JOURNEY = [
-    ("BO", "BO 발굴"),
-    ("ANALYSIS", "고객사 분석"),
-    ("CURATION", "서비스 큐레이션"),
-    ("PROPOSAL", "영업 제안"),
-    ("CONTRACT", "계약"),
-    ("CARE", "고객사 케어"),
-    ("REPORT", "결과 리포트"),
-    ("RENEWAL", "재계약"),
-]
-JOURNEY_LABEL = dict(JOURNEY)
-
-DEAL_STAGES = [
-    ("LEAD", "리드"),
-    ("CONTACT", "컨택"),
-    ("NEEDS", "니즈분석"),
-    ("PROPOSAL", "제안"),
-    ("NEGOTIATION", "협상"),
-    ("WON", "수주"),
-    ("LOST", "실주"),
-]
-DEAL_STAGE_LABEL = dict(DEAL_STAGES)
-DEAL_STAGE_PROB = {"LEAD": 10, "CONTACT": 20, "NEEDS": 35, "PROPOSAL": 50,
-                   "NEGOTIATION": 75, "WON": 100, "LOST": 0}
-
-ACTIVITY_TYPES = {
-    "MEETING": "미팅",
-    "CALL": "전화",
-    "EMAIL": "메일",
-    "FEEDBACK": "고객 피드백",
-    "PROPOSAL_SUBMIT": "제안서 제출",
-    "NEGOTIATION": "계약 협의",
-}
-
-APPROVAL = {
-    "DRAFT": "초안",
-    "REVIEW_REQUESTED": "검토요청",
-    "APPROVED": "승인",
-    "REJECTED": "반려",
-}
-
-DOC_TYPES = {
-    "PROPOSAL": "영업 제안서",
-    "EMAIL": "영업 메일",
-    "HANDOVER": "운영 인수인계서",
-    "UPSELL_PROPOSAL": "추가 영업 제안서",
-    "BID_PROPOSAL": "BTG 제안 지원 초안",
-    "BID_REPORT": "BTG 결과보고 초안",
-}
-
-EMAIL_TYPES = {
-    "FIRST_CONTACT": "첫 접촉",
-    "PROPOSAL_SEND": "제안서 송부",
-    "THANKS": "미팅 후 감사",
-    "REMIND": "미회신 리마인드",
-    "NEGOTIATION": "계약 협의",
-}
-
-CONTRACT_STATUS = {
-    "DRAFT": "초안",
-    "ACTIVE": "진행중",
-    "EXPIRING": "만료임박",
-    "EXPIRED": "만료",
-    "TERMINATED": "해지",
-    "RENEWED": "재계약완료",
-}
-
-CASE_STATUS = {
-    "OPEN": "접수",
-    "IN_PROGRESS": "처리중",
-    "DONE": "완료",
-    "CANCELLED": "취소",
-}
-
-ANOMALY_RULES = {
-    "DELAY": ("처리 지연", "HIGH", "운영 담당자에게 확인을 요청하고 고객사에 진행 상황을 안내하세요."),
-    "REPEAT": ("반복 요청", "MEDIUM", "반복 원인을 점검하고 고객사 임직원용 FAQ·가이드를 제공하세요."),
-    "OUT_OF_SCOPE": ("계약 범위 외 요청", "MEDIUM", "추가 비용 조건을 안내하고 업셀링 기회 등록을 검토하세요."),
-    "USAGE_SURGE": ("이용량 급증", "LOW", "계약 수량 증액 제안을 검토하세요."),
-    "CSAT_DROP": ("만족도 하락", "HIGH", "팀장에게 보고하고 고객사와 개선 미팅을 잡으세요."),
-    "NO_USAGE": ("장기 미이용", "LOW", "고객사 담당 부서에 서비스 이용 방법을 안내하고 활용을 독려하세요."),
-}
-SEVERITY = {"HIGH": "높음", "MEDIUM": "중간", "LOW": "낮음"}
-
-OPP_TYPES = {
-    "UPSELL": "업셀링",
-    "CROSS_SELL": "크로스셀링",
-    "RENEWAL": "재계약",
-    "ADD_ON": "추가 수요",
-}
-OPP_STATUS = {"OPEN": "신규", "IN_PROGRESS": "진행중", "WON": "성사", "LOST": "실패"}
-OPP_DIRECTION = {"EXPAND": "확대 제안", "KEEP": "유지 제안", "RESTRUCTURE": "재구성 제안"}
-
-PERIOD_TYPES = {"MONTHLY": "월간", "QUARTERLY": "분기", "FINAL": "계약 종료"}
-
-DIRECTIONS = {"INBOUND": "Inbound (국내 입국)", "OUTBOUND": "Outbound (해외 파견)", "BOTH": "양방향"}
-BUDGET_BANDS = {"LOW": "하 (1인 300만원 미만)", "MID": "중 (300~800만원)", "HIGH": "상 (800만원 이상)"}
-
-UNIT_TYPES = {"PER_PERSON": "인당", "PER_CASE": "건당", "PER_MONTH": "인·월당"}
-DIVISIONS = {"RELO": "릴로사업팀", "MOVING": "무빙사업부", "REALESTATE": "부동산사업부"}
-
+# ---------------------------------------------------------------- 서비스·견적
+UNIT_TYPES = {"PER_PERSON": "인당", "PER_PERSON_MONTH": "인·월당", "PER_CASE": "건당",
+              "PER_TIMES": "횟수당", "FIXED": "고정금액"}
+REC_LEVELS = {"REQUIRED": "필수", "OPTIONAL": "선택", "CHECK": "확인 필요", "EXCLUDED": "제외"}
+REC_COLOR = {"REQUIRED": "primary", "OPTIONAL": "info", "CHECK": "warning", "EXCLUDED": "secondary"}
 PACKAGES = {
     "P3M": "초기정착 3개월 집중 케어",
     "P1Y": "1년 생활지원",
-    "CUSTOM": "맞춤형 모듈 패키지",
+    "CUSTOM": "모듈별 맞춤형 패키지",
+}
+BTG_PACKAGES = {"BASIC": "기본형", "RECOMMENDED": "권장형", "FULL": "종합형"}
+
+DIVISIONS = {"MOVING": "무빙사업팀", "REALESTATE": "부동산케어사업팀", "OTHER": "기타 사업부"}
+CROSS_STATUS = {"PROPOSED": "연계 제안", "REQUESTED": "연계 요청", "REPLIED": "회신", "WON": "성사", "LOST": "미성사"}
+
+COST_CATEGORIES = {"LABOR": "인건비", "OUTSOURCE": "외주비", "DIRECT": "기타 직접비", "INDIRECT": "간접비"}
+SCENARIOS = {"CONSERVATIVE": "보수적", "BASE": "기본", "OPTIMISTIC": "낙관적"}
+
+ACTIVITY_TYPES = {"CALL": "전화", "MEETING": "미팅", "EMAIL": "메일", "FEEDBACK": "고객 피드백",
+                  "SUBMIT": "제안서·견적 제출", "NEGOTIATION": "협의", "INTERNAL": "내부 회의"}
+
+FOLLOWUP_KINDS = {
+    "CONVERT_1Y": "3개월 패키지 → 1년 생활지원 전환", "EXPAND": "신규 채용에 따른 인원 확대",
+    "ADD_SERVICE": "추가 서비스", "OUTBOUND": "해외 파견 Outbound·무빙 연계", "RENEWAL": "재계약",
+    "REBID": "유사 후속 공고(BTG)",
+}
+CONTRACT_STATUS = {"ACTIVE": "계약 중", "EXPIRING": "종료 예정", "ENDED": "종료", "RENEWED": "재계약 완료"}
+END_REASON_STRATEGY = {
+    "예산 축소": "인원·모듈을 줄인 실속형 패키지로 재접근",
+    "서비스 불만족": "개선 사항을 정리한 뒤 팀장 동행 방문으로 재접근",
+    "수요 종료": "신규 채용·파견 계획 확인 후 수요 발생 시 재접근",
+    "경쟁사 전환": "계약 만료 시점에 비교 제안서로 재접근",
+    "사업 종료(공공)": "차기 유사 공고 예상 시기에 맞춰 자격·실적 준비",
 }
 
-NEEDS = {
-    "VISA": "비자·체류 행정",
-    "PRETRIP": "사전 답사",
-    "HOUSING": "주거 지원",
-    "SETTLE": "생활 정착 지원",
-    "SCHOOL": "자녀 학교",
-    "HOTLINE24": "24시간 상담",
-    "DEPARTURE": "귀임·출국 지원",
-    "OVERSEAS": "해외 파견 지원",
+# ---------------------------------------------------------------- 문서
+INTERNAL_DOC_TYPES = {
+    "BO_ANALYSIS": "신규 BO 분석 보고서", "TARGET_REVIEW": "영업 대상 검토서", "PROFITABILITY": "사업성·수익성 보고서",
+    "BTG_REVIEW": "BTG 입찰 참여 검토서", "MEETING": "영업 회의 자료", "APPROVAL_REQ": "영업 품의서",
+    "COLLAB_REQ": "타 사업부 협업 요청서", "RENEWAL_REVIEW": "재계약 검토서",
 }
+EXTERNAL_DOC_TYPES = {
+    "PROPOSAL": "고객 맞춤 영업 제안서", "ESTIMATE": "서비스 견적서", "PACKAGE_INTRO": "모듈·패키지 소개서",
+    "BID_PROPOSAL": "입찰 제안서 초안", "RENEWAL_PROPOSAL": "재계약·추가 서비스 제안서",
+    "INTEGRATED_PROPOSAL": "연계 통합 제안서",
+}
+DOC_TYPES = {**INTERNAL_DOC_TYPES, **EXTERNAL_DOC_TYPES}
+AUDIENCE = {"INTERNAL": "내부", "EXTERNAL": "외부"}
 
-REQUEST_TYPES = {
-    "IMM": ["비자 신청", "체류 연장", "외국인등록", "가족 비자"],
-    "LFT": ["사전 답사 일정", "지역 투어"],
-    "HOU": ["주거 투어", "임대차 계약 지원", "주거 하자 문의", "추가 주거 투어"],
-    "SET": ["은행 계좌 개설", "휴대폰 개통", "운전면허 전환", "병원 안내", "자녀 학교 상담"],
-    "DEP": ["귀임 지원", "임대차 해지", "공과금 정산"],
-    "OUT": ["해외 파견 비자", "현지 주거", "현지 정착"],
-    "HOT": ["생활 상담", "긴급 통역", "야간 긴급 지원"],
+DOC_STATUS = {
+    "WRITING": "작성 중", "WRITTEN": "작성 완료", "REVIEW_REQUESTED": "내부 검토 요청", "IN_REVIEW": "검토 중",
+    "REVISION_REQUESTED": "수정 요청", "REVISED": "수정 완료", "SUBMIT_NEEDED": "상신 필요",
+    "PENDING_APPROVAL": "상신 완료·승인 대기", "APPROVED": "승인 완료", "READY_TO_SEND": "발송 준비 완료",
+    "SENT": "발송 완료",
 }
+DOC_STATUS_COLOR = {
+    "WRITING": "secondary", "WRITTEN": "secondary", "REVIEW_REQUESTED": "info", "IN_REVIEW": "info",
+    "REVISION_REQUESTED": "danger", "REVISED": "secondary", "SUBMIT_NEEDED": "warning",
+    "PENDING_APPROVAL": "warning", "APPROVED": "success", "READY_TO_SEND": "primary", "SENT": "dark",
+}
+DOC_EDITABLE = {"WRITING", "WRITTEN", "REVISION_REQUESTED", "REVISED"}
 
 # 개인정보 의심 컬럼명 (CSV 업로드 차단)
 PII_HEADER_KEYWORDS = ["성명", "이름", "연락처", "전화", "휴대", "이메일", "여권", "외국인등록",

@@ -1,0 +1,18 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}BO 비교{% endblock %}
+{% block content %}
+<h1 class="page-title mb-3">BO 비교</h1>
+<div class="card"><table class="table"><thead><tr><th></th>{% for b in bos %}<th><a href="/bo/{{ b.id }}">{{ b.client_name }}</a><div class="small-muted">{{ b.bo_code }}</div></th>{% endfor %}</tr></thead><tbody>
+<tr><th>유형</th>{% for b in bos %}<td>{{ M.type_badge(b.bo_type) }}</td>{% endfor %}</tr>
+<tr><th>등급·점수</th>{% for b in bos %}<td>{{ M.grade(b.grade) }} {{ b.score }}점 · 신뢰도 {{ b.confidence }}%</td>{% endfor %}</tr>
+<tr><th>순위 상태</th>{% for b in bos %}<td>{{ M.rank(b.rank_status) }}</td>{% endfor %}</tr>
+<tr><th>예상 매출</th>{% for b in bos %}<td>{{ b.a.revenue|money }}</td>{% endfor %}</tr>
+<tr><th>영업이익률</th>{% for b in bos %}<td>{{ (b.a.margin ~ '%') if b.a.margin is not none else '산정 불가' }}</td>{% endfor %}</tr>
+<tr><th>인원·기간</th>{% for b in bos %}<td>{{ b.headcount if b.headcount is not none else '확인 필요' }}명 · {{ b.period_months or '확인 필요' }}개월</td>{% endfor %}</tr>
+<tr><th>D-day</th>{% for b in bos %}<td>{{ M.dday(b.d_day) }}</td>{% endfor %}</tr>
+<tr><th>추천 서비스</th>{% for b in bos %}<td class="small">{{ b.recs|map(attribute='module_name')|join(', ') }}</td>{% endfor %}</tr>
+<tr><th>리스크</th>{% for b in bos %}<td class="small">{{ (b.sd.get('hold', []) + b.sd.get('exclude', []))|join(' / ') or '-' }}</td>{% endfor %}</tr>
+<tr><th>다음 업무</th>{% for b in bos %}<td class="small">{{ b.next_action or '-' }}</td>{% endfor %}</tr>
+</tbody></table></div>
+{% endblock %}

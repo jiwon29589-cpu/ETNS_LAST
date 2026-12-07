@@ -1,18 +1,14 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}승인 대기함{% endblock %}
+{% block title %}검토·승인 관리{% endblock %}
 {% block content %}
-<h1 class="page-title mb-1">{{ '승인 대기함' if lead else '내 문서 승인 현황' }}</h1>
-<div class="page-sub mb-3">{{ '팀원이 검토를 요청한 제안서·메일·인수인계서·견적·리포트입니다. 항목을 열어 승인 또는 반려하세요.' if lead else '내가 작성한 문서 중 승인되지 않은 항목입니다.' }}</div>
-<div class="card"><table class="table table-hover">
-  <thead><tr><th>구분</th><th>고객사</th><th>제목</th><th>상태</th><th>일시</th><th></th></tr></thead>
-  <tbody>
-  {% set kinds = {'document':'문서','quote':'견적','report':'리포트'} %}
-  {% for a in items %}
-  <tr><td><span class="badge text-bg-light">{{ kinds[a.kind] }}</span></td><td>{{ a.client }}</td><td><a href="{{ a.url }}">{{ a.title }}</a></td><td>{{ M.approval_badge(a.status) }}</td><td class="small-muted">{{ a.at }}</td>
-  <td class="text-end">{% if lead and a.status == 'REVIEW_REQUESTED' %}
-    <form method="post" action="/review/{{ a.kind }}/{{ a.id }}/decide" class="d-inline" data-confirm="승인하시겠습니까?">{{ M.csrf() }}<input type="hidden" name="next" value="/approvals"><button name="action" value="approve" class="btn btn-sm btn-success">승인</button></form>
-    <a class="btn btn-sm btn-outline-secondary" href="{{ a.url }}">검토</a>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="6" class="empty">대기 중인 항목이 없습니다.</td></tr>{% endfor %}
-  </tbody></table></div>
+<h1 class="page-title mb-1">검토·승인 관리 <span class="badge text-bg-light border">모의 결재</span></h1>
+<div class="page-sub mb-3">작성 → 내부 검토 요청 → 검토 → (수정 요청) → 상신 → 승인 → 발송 준비 → 발송 완료 기록. 실제 전자결재와 연동되지 않습니다.</div>
+{% for title, rows in boxes %}
+<div class="card mb-3"><div class="card-header">{{ title }} ({{ rows|length }})</div><table class="table table-sm"><tbody>
+{% for d in rows %}<tr><td><a href="/docs/{{ d.id }}">{{ d.doc_no }}</a></td><td>{{ C.DOC_TYPES[d.doc_type] }}</td><td>{{ d.client_name }} <span class="small-muted">{{ d.bo_code }}</span></td><td>v{{ d.version }}</td><td>{{ M.doc_status(d.status) }}</td><td>{{ d.author_name or '' }}</td><td class="small">{{ d.updated_at }}</td></tr>
+{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% endfor %}
+<div class="card"><div class="card-header">최근 결재 이력</div><table class="table table-sm"><tbody>
+{% for e in recent %}<tr><td class="small">{{ e.at }}</td><td><a href="/docs/{{ e.doc_id }}">{{ e.doc_no }}</a></td><td>{{ C.DOC_TYPES[e.doc_type] }}</td><td>{{ C.DOC_STATUS.get(e.to_status, e.to_status) }}</td><td>{{ e.user_name or '' }}</td><td class="small">{{ e.comment or '' }}</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}
