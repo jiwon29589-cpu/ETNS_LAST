@@ -1,0 +1,50 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ o.title }}{% endblock %}
+{% block content %}
+<div class="small-muted"><a href="/opportunities/">추가 영업·재계약</a> / {{ C.OPP_TYPES[o.opp_type] }}</div>
+<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">{{ o.title }}</h1><div class="page-sub"><a href="/clients/{{ c.id }}">{{ c.name }}</a>{% if ct %} · <a href="/contracts/{{ ct.id }}">{{ ct.contract_code }}</a> (만료 {{ ct.end_date }}){% endif %} · {{ C.OPP_STATUS[o.status] }} · 발굴 {{ o.created_at }}</div></div>
+  {% if has_role('ADMIN','SALES_LEAD','SALES') %}<form method="post" action="/opportunities/{{ o.id }}/proposal">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-file-earmark-richtext"></i> 추가 제안서 생성</button></form>{% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-header">발굴 근거</div><div class="card-body">
+      <p>{{ o.rationale }}</p>
+      <div class="row text-center">
+        <div class="col"><div class="small-muted">예상 금액</div><div class="fs-5 fw-bold">{{ o.expected_amount|won }}</div></div>
+        {% if o.direction %}<div class="col"><div class="small-muted">제안 방향</div><div class="fs-5 fw-bold">{{ C.OPP_DIRECTION[o.direction] }}</div></div>{% endif %}
+        {% if o.module_code %}<div class="col"><div class="small-muted">대상 모듈</div><div class="fs-5 fw-bold">{{ o.module_code }}</div></div>{% endif %}
+      </div>
+    </div></div>
+    {% if perf %}
+    <div class="card mb-3"><div class="card-header">계약 운영 성과 (재계약 판단 기준)</div><div class="card-body">
+      <div class="row text-center">
+        <div class="col"><div class="small-muted">성과 점수</div><div class="fs-4 fw-bold">{{ perf[0] }}</div><div class="small-muted">≥0.85 확대 · ≥0.65 유지</div></div>
+        <div class="col"><div class="small-muted">처리 완료율</div><div class="fs-4 fw-bold">{{ perf[1].completion_rate }}%</div></div>
+        <div class="col"><div class="small-muted">만족도</div><div class="fs-4 fw-bold">{{ perf[1].csat }}</div></div>
+        <div class="col"><div class="small-muted">기간 대비 이용률</div><div class="fs-4 fw-bold">{{ perf[2] }}%</div></div>
+      </div>
+      <div class="small-muted mt-2">성과 점수 = 완료율×0.4 + (만족도/5)×0.4 + 이용률×0.2</div>
+    </div></div>
+    {% endif %}
+    <div class="card"><div class="card-header">연결된 제안·딜</div><div class="list-group list-group-flush">
+      {% if deal %}<a class="list-group-item list-group-item-action" href="/deals/{{ deal.id }}"><i class="bi bi-kanban"></i> {{ deal.deal_code }} {{ deal.title }} {{ M.stage_badge(deal.stage) }}</a>{% endif %}
+      {% for d in docs %}<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/documents/{{ d.id }}"><span><i class="bi bi-file-earmark-text"></i> {{ d.title }} v{{ d.version }}</span>{{ M.approval_badge(d.approval_status) }}</a>{% endfor %}
+      {% if not deal and not docs %}<div class="empty">아직 제안이 없습니다. '추가 제안서 생성'을 누르면 영업 딜·견적·제안서 초안이 함께 만들어집니다.</div>{% endif %}
+    </div></div>
+  </div>
+  <div class="col-lg-5">
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}
+    <div class="card"><div class="card-header">기회 관리</div><div class="card-body">
+      <form method="post" action="/opportunities/{{ o.id }}/update" class="row g-2">{{ M.csrf() }}
+        <div class="col-6"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status">{% for k, v in C.OPP_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if o.status == k }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner_id">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == o.owner_id }}>{{ u.name }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label">예상 금액</label><input type="number" class="form-control form-control-sm" name="expected_amount" value="{{ o.expected_amount }}"></div>
+        <div class="col-12"><button class="btn btn-sm btn-navy w-100">저장</button></div>
+      </form>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}서비스 모듈·단가{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">서비스 모듈·단가 관리</h1>
+<div class="page-sub mb-3">단가는 가상 초기값입니다. 변경하면 이후 생성되는 견적·패키지 비교에 적용됩니다. SLA 일수는 처리 지연 감지 기준(영업일)입니다.</div>
+<form method="post" class="card">{{ M.csrf() }}<table class="table"><thead><tr><th>코드</th><th>모듈명</th><th>사업부</th><th>단위</th><th>단가(원)</th><th>SLA(영업일)</th><th>설명</th><th>사용</th></tr></thead><tbody>
+{% for m in rows %}<tr><td><code>{{ m.code }}</code></td><td><input class="form-control form-control-sm" name="name_{{ m.code }}" value="{{ m.name }}"></td><td>{{ C.DIVISIONS[m.division] }}</td>
+  <td><select class="form-select form-select-sm" name="unit_{{ m.code }}">{% for k, v in C.UNIT_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if m.unit_type == k }}>{{ v }}</option>{% endfor %}</select></td>
+  <td><input type="number" class="form-control form-control-sm" name="price_{{ m.code }}" value="{{ m.unit_price }}" step="1000"></td>
+  <td><input type="number" class="form-control form-control-sm" name="sla_{{ m.code }}" value="{{ m.sla_days }}" style="width:80px"></td>
+  <td><input class="form-control form-control-sm" name="desc_{{ m.code }}" value="{{ m.description or '' }}"></td>
+  <td><input type="checkbox" class="form-check-input" name="active_{{ m.code }}" {{ 'checked' if m.is_active }}></td></tr>{% endfor %}
+</tbody></table><div class="card-footer bg-white text-end"><button class="btn btn-navy">저장</button></div></form>
+{% endblock %}

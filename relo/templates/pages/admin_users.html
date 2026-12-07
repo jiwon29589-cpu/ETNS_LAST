@@ -1,0 +1,26 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}사용자 관리{% endblock %}
+{% block content %}
+<h1 class="page-title mb-3">사용자 관리</h1>
+<div class="card mb-3"><div class="card-header">사용자 추가</div><div class="card-body">
+  <form method="post" class="row g-2 align-items-end">{{ M.csrf() }}
+    <div class="col-md-2"><label class="form-label">아이디</label><input class="form-control form-control-sm" name="username" required></div>
+    <div class="col-md-2"><label class="form-label">이름</label><input class="form-control form-control-sm" name="name" required></div>
+    <div class="col-md-2"><label class="form-label">역할</label><select class="form-select form-select-sm" name="role">{% for k, v in C.ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">팀</label><input class="form-control form-control-sm" name="team"></div>
+    <div class="col-md-2"><label class="form-label">초기 비밀번호 (8자↑)</label><input type="password" class="form-control form-control-sm" name="password" minlength="8" required autocomplete="new-password"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-navy w-100">추가</button></div>
+  </form>
+</div></div>
+<div class="card"><table class="table"><thead><tr><th>아이디</th><th>이름</th><th>역할</th><th>팀</th><th>활성</th><th>비밀번호 재설정</th><th>상태</th><th></th></tr></thead><tbody>
+{% for u in rows %}{% set fid = 'uf' ~ u.id %}<tr>
+  <td>{{ u.username }}</td><td><input form="{{ fid }}" class="form-control form-control-sm" name="name" value="{{ u.name }}"></td>
+  <td><select form="{{ fid }}" class="form-select form-select-sm" name="role">{% for k, v in C.ROLES.items() %}<option value="{{ k }}" {{ 'selected' if u.role == k }}>{{ v }}</option>{% endfor %}</select></td>
+  <td><input form="{{ fid }}" class="form-control form-control-sm" name="team" value="{{ u.team or '' }}"></td>
+  <td><input form="{{ fid }}" type="checkbox" class="form-check-input" name="is_active" {{ 'checked' if u.is_active }}></td>
+  <td><input form="{{ fid }}" type="password" class="form-control form-control-sm" name="password" placeholder="변경 시 입력" minlength="8" autocomplete="new-password"></td>
+  <td class="small">{% if u.locked_until %}<span class="text-danger">잠금 ~{{ u.locked_until }}</span>{% else %}-{% endif %}</td>
+  <td><form id="{{ fid }}" method="post">{{ M.csrf() }}<input type="hidden" name="id" value="{{ u.id }}"><button class="btn btn-sm btn-outline-primary">저장</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

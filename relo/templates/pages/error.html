@@ -1,0 +1,9 @@
+{% extends "layout/base.html" if me.get('uid') else "pages/error_plain.html" %}
+{% block content %}
+<div class="text-center py-5">
+  <div class="display-4 fw-bold" style="color:#1F3A5F">{{ code }}</div>
+  <p class="lead">{{ msg }}</p>
+  <a href="javascript:history.back()" class="btn btn-outline-secondary">이전으로</a>
+  <a href="/" class="btn btn-navy">대시보드</a>
+</div>
+{% endblock %}

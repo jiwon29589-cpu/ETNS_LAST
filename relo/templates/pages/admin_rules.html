@@ -1,0 +1,18 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}규칙·가중치{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">규칙 기반 알고리즘 설정</h1>
+<div class="page-sub mb-3">BO 점수 가중치, 큐레이션 기준, 견적 할인율, 기회 발굴 기준을 조정합니다. BO 점수 관련 값을 바꾸면 전체 BO 점수가 즉시 다시 계산됩니다.</div>
+{% set names = {'BO_SCORE':'BO 점수','CURATION':'서비스 큐레이션','QUOTE':'견적','OPPORTUNITY':'추가 영업·재계약'} %}
+<form method="post">{{ M.csrf() }}
+<div class="row g-3">
+{% for grp, rows in groups.items() %}
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">{{ names.get(grp, grp) }}</div><table class="table"><tbody>
+    {% for r in rows %}<tr><td>{{ r.description }}<div class="small-muted"><code>{{ r.key }}</code></div></td><td style="width:140px"><input class="form-control form-control-sm" name="{{ r.key }}" value="{{ r.value }}" {{ 'readonly' if not has_role('ADMIN','SALES_LEAD') }}></td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endfor %}
+</div>
+<div class="text-end mt-3"><button class="btn btn-navy">저장</button></div>
+</form>
+{% endblock %}

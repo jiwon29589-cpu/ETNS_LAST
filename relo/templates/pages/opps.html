@@ -1,0 +1,30 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}추가 영업·재계약 기회{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">추가 영업 및 재계약 기회</h1><div class="page-sub">서비스 이용 이력·반복 범위 외 요청·계약 만료일·운영 성과를 바탕으로 업셀링·크로스셀링·재계약 기회를 자동 발굴합니다.{% if last %}<br>최근 스캔: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="/opportunities/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i> CSV</a>
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}<form method="post" action="/opportunities/scan">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-search"></i> 기회 스캔 실행</button></form>{% endif %}
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  {% for k, v in C.OPP_TYPES.items() %}{% set s = summary.get(k) %}
+  <div class="col-md-3"><a href="?type={{ k }}" class="text-decoration-none"><div class="card kpi"><div class="label">{{ v }}</div><div class="value">{{ s.n if s else 0 }}건</div><div class="delta small-muted">예상 {{ (s.amt if s else 0)|eok }}</div></div></a></div>
+  {% endfor %}
+</div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
+  <div class="col-md-3"><label class="form-label">고객사·기회</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
+  <div class="col-md-2"><label class="form-label">유형</label><select class="form-select form-select-sm" name="type"><option value="">전체</option>{% for k, v in C.OPP_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status"><option value="ACTIVE">진행 (신규+진행중)</option>{% for k, v in C.OPP_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if st == k }}>{{ v }}</option>{% endfor %}<option value="ALL" {{ 'selected' if st == 'ALL' }}>전체</option></select></div>
+  <div class="col-md-2"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner"><option value="">전체</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-navy w-100">조회</button></div>
+</form></div></div>
+<div class="card"><table class="table table-hover"><thead><tr><th>유형</th><th>고객사 / 계약</th><th>기회 및 근거</th><th class="text-end">예상 금액</th><th>상태</th><th>담당</th></tr></thead><tbody>
+{% for o in rows %}<tr><td><span class="badge text-bg-{{ {'UPSELL':'primary','CROSS_SELL':'info','RENEWAL':'success','ADD_ON':'secondary'}[o.opp_type] }}">{{ C.OPP_TYPES[o.opp_type] }}</span></td>
+  <td><a href="/clients/{{ o.client_id }}">{{ o.client_name }}</a><div class="small-muted">{{ o.contract_code or '' }}{% if o.opp_type == 'RENEWAL' %} · 만료 {{ o.end_date }}{% endif %}</div></td>
+  <td><a href="/opportunities/{{ o.id }}" class="fw-semibold">{{ o.title }}</a>{% if o.direction %} <span class="badge text-bg-light">{{ C.OPP_DIRECTION[o.direction] }}</span>{% endif %}<div class="small-muted">{{ o.rationale }}</div></td>
+  <td class="text-end">{{ o.expected_amount|won }}</td><td>{{ C.OPP_STATUS[o.status] }}</td><td>{{ o.owner_name or '-' }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">기회가 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

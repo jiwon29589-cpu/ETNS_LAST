@@ -1,0 +1,83 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ ct.contract_code }} · {{ c.name }}{% endblock %}
+{% block content %}
+{% set editable = has_role('ADMIN','SALES_LEAD','SALES') %}
+<div class="small-muted"><a href="/contracts">계약 관리</a> / {{ ct.contract_code }}</div>
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">{{ ct.title }}</h1>
+    <div class="page-sub"><a href="/clients/{{ c.id }}">{{ c.name }}</a> ({{ c.client_code }}) · {{ M.contract_badge(ct.status) }} · {{ ct.start_date }} ~ {{ ct.end_date }}{% if ct.renewed_from_id %} · <a href="/contracts/{{ ct.renewed_from_id }}">이전 계약</a>{% endif %}</div></div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if ct.status in ('ACTIVE','EXPIRING','EXPIRED','RENEWED') %}<a class="btn btn-sm btn-outline-primary" href="/care/{{ c.id }}?contract_id={{ ct.id }}"><i class="bi bi-heart-pulse"></i> 케어 현황</a>{% endif %}
+    {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<form method="post" action="/contracts/{{ ct.id }}/handover">{{ M.csrf() }}<button class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-left-right"></i> 인수인계서 생성</button></form>{% endif %}
+    {% if editable and ct.status == 'DRAFT' %}<form method="post" action="/contracts/{{ ct.id }}/status" data-confirm="계약을 활성화할까요?">{{ M.csrf() }}<button class="btn btn-sm btn-success" name="action" value="activate"><i class="bi bi-play-circle"></i> 계약 활성화</button></form>{% endif %}
+    {% if editable and ct.status in ('ACTIVE','EXPIRING','EXPIRED') %}<button class="btn btn-sm btn-navy" data-bs-toggle="modal" data-bs-target="#renew"><i class="bi bi-arrow-repeat"></i> 재계약</button>{% endif %}
+    {% if has_role('ADMIN','SALES_LEAD') and ct.status in ('DRAFT','ACTIVE','EXPIRING') %}<form method="post" action="/contracts/{{ ct.id }}/status" data-confirm="계약을 해지 처리할까요?">{{ M.csrf() }}<input type="hidden" name="reason" value="관리자 해지"><button class="btn btn-sm btn-outline-danger" name="action" value="terminate">해지</button></form>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-header">계약 정보</div><div class="card-body">
+      <form method="post" action="/contracts/{{ ct.id }}/edit" class="row g-2">{{ M.csrf() }}
+        <div class="col-12"><label class="form-label">계약명</label><input class="form-control form-control-sm" name="title" value="{{ ct.title }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">시작일</label><input type="date" class="form-control form-control-sm" name="start_date" value="{{ ct.start_date }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">종료일</label><input type="date" class="form-control form-control-sm" name="end_date" value="{{ ct.end_date }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">계약 금액 (VAT 별도)</label><input type="number" class="form-control form-control-sm" name="amount" value="{{ ct.amount }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">지원 인원</label><input type="number" class="form-control form-control-sm" name="headcount" value="{{ ct.headcount }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">영업 담당</label><select class="form-select form-select-sm" name="sales_owner_id" {{ 'disabled' if not editable }}>{% for u in users if u.role in ('SALES','SALES_LEAD') %}<option value="{{ u.id }}" {{ 'selected' if u.id == ct.sales_owner_id }}>{{ u.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label">운영 담당</label><select class="form-select form-select-sm" name="ops_owner_id" {{ 'disabled' if not editable }}>{% for u in users if u.role == 'OPS' %}<option value="{{ u.id }}" {{ 'selected' if u.id == ct.ops_owner_id }}>{{ u.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label">고객사 담당 부서</label><input class="form-control form-control-sm" name="client_dept" value="{{ ct.client_dept or '' }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-md-3"><label class="form-label">결제 조건</label><input class="form-control form-control-sm" name="payment_terms" value="{{ ct.payment_terms or '' }}" {{ 'readonly' if not editable }}></div>
+        <div class="col-12 d-flex justify-content-between align-items-center"><span class="small-muted">VAT {{ ct.vat|won }} · 원천 딜 {% if ct.deal_id %}<a href="/deals/{{ ct.deal_id }}">보기</a>{% endif %}{% if ct.quote_id %} · <a href="/deals/{{ ct.deal_id }}/quotes/{{ ct.quote_id }}">기준 견적</a>{% endif %}</span>
+          {% if editable %}<button class="btn btn-sm btn-navy">저장 (변경 이력 기록)</button>{% endif %}</div>
+      </form>
+    </div></div>
+    <div class="card mb-3" id="scope"><div class="card-header">서비스 범위 — 계약 범위 내·외 구분 및 추가 비용 조건</div>
+      <form method="post" action="/contracts/{{ ct.id }}/scope">{{ M.csrf() }}
+      <div class="table-responsive"><table class="table"><thead><tr><th>모듈</th><th>범위 내</th><th style="width:100px">계약 수량</th><th>사용</th><th style="width:130px">추가 단가</th><th>추가 비용 발생 조건</th><th></th></tr></thead><tbody>
+      {% for s in scopes %}{% set u = (usage|selectattr('id','eq',s.id)|first) %}
+      <tr class="{{ '' if s.in_scope else 'table-light' }}"><td>{{ s.module_name }}<input type="hidden" name="scope_id" value="{{ s.id }}"></td>
+        <td><input type="checkbox" class="form-check-input" name="in_{{ s.id }}" {{ 'checked' if s.in_scope }} {{ 'disabled' if not editable }}></td>
+        <td><input type="number" class="form-control form-control-sm" name="qty_{{ s.id }}" value="{{ s.contracted_qty }}" {{ 'readonly' if not editable }}></td>
+        <td class="small">{% if u and s.in_scope %}{{ u.used }} <span class="text-{{ u.level }}">({{ u.pct }}%)</span>{% elif u %}범위 외 {{ u.oos }}건{% endif %}</td>
+        <td><input type="number" class="form-control form-control-sm" name="price_{{ s.id }}" value="{{ s.extra_unit_price }}" {{ 'readonly' if not editable }}></td>
+        <td><input class="form-control form-control-sm" name="cond_{{ s.id }}" value="{{ s.extra_condition or '' }}" {{ 'readonly' if not editable }}></td>
+        <td>{% if editable %}<label class="small text-danger"><input type="checkbox" name="del_{{ s.id }}"> 삭제</label>{% endif %}</td></tr>
+      {% endfor %}
+      {% if editable %}
+      <tr><td><select class="form-select form-select-sm" name="new_module"><option value="">+ 모듈 추가</option>{% for code, m in modules.items() %}<option value="{{ code }}">{{ m.name }}</option>{% endfor %}</select></td>
+        <td><input type="checkbox" class="form-check-input" name="new_in" checked></td><td><input type="number" class="form-control form-control-sm" name="new_qty"></td><td></td>
+        <td><input type="number" class="form-control form-control-sm" name="new_price" placeholder="기본 단가"></td><td><input class="form-control form-control-sm" name="new_cond"></td><td></td></tr>
+      {% endif %}
+      </tbody></table></div>
+      {% if editable %}<div class="card-footer bg-white text-end"><button class="btn btn-sm btn-navy">범위 저장</button></div>{% endif %}
+      </form>
+    </div>
+    <div class="card"><div class="card-header">계약 변경 이력</div><table class="table"><thead><tr><th>일시</th><th>변경자</th><th>내용</th></tr></thead><tbody>
+      {% for h in hist %}<tr><td>{{ h.changed_at }}</td><td>{{ um.get(h.changed_by, '시스템') }}</td><td class="small"><code>{{ h.diff_json }}</code></td></tr>
+      {% else %}<tr><td colspan="3" class="empty">변경 이력이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-header">운영 인수인계</div><div class="list-group list-group-flush">
+      {% for h in handovers %}<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/documents/{{ h.document_id }}"><span>{{ h.title }} v{{ h.version }}<div class="small-muted">운영 담당 {{ um.get(h.ops_owner_id, '-') }} · {{ h.created_at }}</div></span>
+        {% if h.confirmed %}<span class="badge text-bg-success align-self-center">확인 완료</span>{% else %}<span class="badge text-bg-warning align-self-center">확인 대기</span>{% endif %}</a>
+      {% else %}<div class="empty">인수인계서가 없습니다. '인수인계서 생성'을 누르면 영업 과정의 요구사항·계약 조건이 자동 정리됩니다.</div>{% endfor %}
+    </div></div>
+    <div class="card" id="esrm"><div class="card-header d-flex justify-content-between align-items-center"><span>ESRM 연계 데이터</span>
+      <div class="d-flex gap-1"><a class="btn btn-sm btn-outline-secondary" href="/contracts/{{ ct.id }}/esrm.json"><i class="bi bi-filetype-json"></i> JSON</a>
+      {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<form method="post" action="/contracts/{{ ct.id }}/esrm-export">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-cloud-upload"></i> ESRM 전송</button></form>{% endif %}</div></div>
+      <div class="card-body">
+        <div class="small-muted mb-2">최근 전송: {{ ct.esrm_synced_at or '없음' }} · 개인 식별 정보 없이 고객사 ID·계약 ID 기준으로 전송합니다. (승인된 API 확보 전까지 가상 수신)</div>
+        <pre class="bg-light p-2 small" style="max-height:320px;overflow:auto">{{ payload }}</pre>
+        {% if logs %}<div class="small fw-semibold">전송 로그</div><ul class="small mb-0">{% for l in logs %}<li>{{ l.at }} — {{ l.status }} · {{ l.message }}</li>{% endfor %}</ul>{% endif %}
+      </div></div>
+  </div>
+</div>
+<div class="modal fade" id="renew" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/contracts/{{ ct.id }}/status">{{ M.csrf() }}<input type="hidden" name="action" value="renew">
+  <div class="modal-header"><h5 class="modal-title">재계약 초안 생성</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><p class="small">현재 계약 조건과 서비스 범위를 복사해 {{ ct.end_date }} 다음 날부터 시작하는 계약 초안을 만듭니다. 현재 계약은 '재계약완료'로 바뀝니다.</p>
+    <label class="form-label">계약 기간 (개월)</label><input type="number" class="form-control" name="months" value="12" min="1"></div>
+  <div class="modal-footer"><button class="btn btn-navy">재계약 초안 생성</button></div></form>
+</div></div></div>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ c.name }} · BO{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <div class="small-muted"><a href="/bo/">BO 발굴</a> / {{ c.client_code }}</div>
+    <h1 class="page-title">{{ M.grade(c.bo_grade) }} {{ c.name }}</h1>
+    <div class="page-sub">{{ c.industry }} · {{ c.size }} · {{ C.DIRECTIONS.get(c.direction) }} {% if c.origin_country %}· 본사 {{ c.origin_country }}{% endif %} · {{ M.bo_badge(c.bo_status) }} · {{ C.CLIENT_STATUS.get(c.status) }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="/clients/{{ c.id }}"><i class="bi bi-person-vcard"></i> 고객사 360°</a>
+    {% if c.status == 'PROSPECT' and can_edit_client(c) %}
+    <form method="post" action="/bo/{{ c.id }}/convert" data-confirm="영업 대상으로 전환하고 딜을 생성할까요?">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-arrow-right-circle"></i> 영업 전환</button></form>
+    {% endif %}
+  </div>
+</div>
+{% if dups %}
+<div class="alert alert-warning py-2"><i class="bi bi-intersect"></i> 중복 후보:
+  {% for d in dups %}<a href="/bo/{{ d.other.id }}">{{ d.other.name }}</a> ({{ d.reason }}){{ ', ' if not loop.last }}{% endfor %} — <a href="/bo/duplicates">중복 관리에서 처리</a></div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between"><span>BO 점수 산정 내역</span><span class="fs-5">{{ c.bo_score }}<span class="small-muted">/100 · 우선순위 {{ c.bo_priority }}</span></span></div>
+      <div class="card-body">
+        <div class="row text-center mb-3">
+          {% set names = {'A':'서비스 적합성','B':'수요 가능성','C':'영업 시급성'} %}
+          {% for k in ['A','B','C'] %}<div class="col"><div class="small-muted">{{ names[k] }}</div><div class="fw-bold fs-5">{{ sd.sections.get(k, 0) }}<span class="small-muted">/{{ sd.weights.get(k, '') if sd.weights else '' }}</span></div></div>{% endfor %}
+        </div>
+        <table class="table table-sm"><thead><tr><th>구분</th><th>항목</th><th>값</th><th class="text-end">점수</th></tr></thead><tbody>
+        {% for it in sd['items'] %}<tr><td>{{ names[it.group] }}</td><td>{{ it.label }}</td><td>{{ it.value }}</td><td class="text-end">{{ it.score }}/{{ it.max }}</td></tr>{% endfor %}
+        </tbody></table>
+        <div class="mt-2"><strong class="small">추천 사유</strong><ul class="small mb-0">{% for r in sd.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>
+      </div>
+    </div>
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}
+    <div class="card mb-3"><div class="card-header">상태·담당자</div><div class="card-body">
+      <form method="post" action="/bo/{{ c.id }}/status" class="row g-2">{{ M.csrf() }}
+        <div class="col-6"><select class="form-select form-select-sm" name="bo_status">{% for k, v in C.BO_STATUS.items() if k != 'CONVERTED' %}<option value="{{ k }}" {{ 'selected' if c.bo_status == k }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-6">{% if has_role('ADMIN','SALES_LEAD') %}<select class="form-select form-select-sm" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}</select>
+          {% elif not c.owner_id %}<label class="small"><input type="checkbox" name="owner_id" value="1"> 내가 담당</label>{% else %}<div class="small pt-1">담당: {{ um.get(c.owner_id) }}</div>{% endif %}</div>
+        <div class="col-12"><button class="btn btn-sm btn-navy w-100" {{ 'disabled' if not can_edit_client(c) }}>저장</button><div class="small-muted mt-1">'적격'으로 변경하면 첫 접촉 메일 업무가 자동 생성됩니다.</div></div>
+      </form>
+    </div></div>
+    <div class="card"><div class="card-header">기업 정보 수정</div><div class="card-body">
+      <form method="post" action="/bo/{{ c.id }}/edit" class="row g-2">{{ M.csrf() }}
+        <div class="col-12"><label class="form-label">기업명</label><input class="form-control form-control-sm" name="name" value="{{ c.name }}"></div>
+        <div class="col-6"><label class="form-label">사업자등록번호</label><input class="form-control form-control-sm" name="biz_reg_no" value="{{ c.biz_reg_no or '' }}"></div>
+        <div class="col-6"><label class="form-label">본사 국가</label><input class="form-control form-control-sm" name="origin_country" value="{{ c.origin_country or '' }}"></div>
+        <div class="col-6"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry">{% for i in industries %}<option {{ 'selected' if c.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label">기업 규모</label><select class="form-select form-select-sm" name="size">{% for s in sizes %}<option {{ 'selected' if c.size == s }}>{{ s }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label">서비스 방향</label><select class="form-select form-select-sm" name="direction">{% for k, v in C.DIRECTIONS.items() %}<option value="{{ k }}" {{ 'selected' if c.direction == k }}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label">거래 이력</label><select class="form-select form-select-sm" name="past_customer"><option value="0">신규 개척</option><option value="1" {{ 'selected' if c.past_customer }}>과거 거래 후 휴면</option></select></div>
+        <div class="col-12"><label class="form-label">메모</label><textarea class="form-control form-control-sm" name="memo" rows="2">{{ c.memo or '' }}</textarea></div>
+        <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100" {{ 'disabled' if not can_edit_client(c) }}>저장 후 점수 재계산</button></div>
+      </form>
+    </div></div>
+    {% endif %}
+  </div>
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-header">수요 신호 ({{ signals|length }}건)</div>
+      <div class="list-group list-group-flush">
+      {% for s in signals %}
+        <div class="list-group-item">
+          <div class="d-flex justify-content-between"><span class="badge text-bg-primary">{{ C.SIGNAL_TYPES.get(s.signal_type) }}</span><span class="small-muted">{{ s.collected_at }} · {{ s.source_name }}</span></div>
+          <div class="fw-semibold mt-1">{{ s.title }}</div>
+          <div class="small">{{ s.background }}</div>
+          <div class="small-muted mt-1">예상 지원 인원 {{ s.expected_headcount }}명 · 예정 {{ s.expected_date or '미정' }} {% if s.source_url %}· <a href="{{ s.source_url }}" target="_blank" rel="noopener">출처</a>{% endif %}</div>
+        </div>
+      {% endfor %}
+      </div>
+    </div>
+    <div class="card"><div class="card-header">발굴·통합 이력</div><div class="card-body">
+      <ul class="timeline">{% for h in history %}<li><i class="bi bi-dot"></i><div>{{ h.detail }}</div><div class="meta">{{ h.at }} · {{ h.user_name or '시스템' }}</div></li>{% else %}<li>이력이 없습니다.</li>{% endfor %}</ul>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

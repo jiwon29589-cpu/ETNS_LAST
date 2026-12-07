@@ -1,0 +1,22 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}알림 센터{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">알림 센터</h1><div class="page-sub">계약 만료(D-90/60/30), 후속 연락, 정기 리포트 일정, 특이사항, 승인 요청 알림</div></div>
+  <div class="d-flex gap-2">
+    {% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/admin/jobs">{{ M.csrf() }}<input type="hidden" name="job" value="ALERT_SCAN"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-repeat"></i> 알림 점검 실행</button></form>{% endif %}
+    <form method="post" action="/notifications/read-all">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary">모두 읽음</button></form>
+  </div>
+</div>
+{% set icons = {'EXPIRY':'bi-calendar-x text-danger','REPORT':'bi-graph-up text-primary','TASK':'bi-check2-square text-success','ANOMALY':'bi-exclamation-octagon text-warning','APPROVAL':'bi-patch-check text-info','OPPORTUNITY':'bi-lightbulb text-warning','HANDOVER':'bi-arrow-left-right text-primary','CONTRACT':'bi-file-earmark-check text-success','ASSIGN':'bi-person-check text-primary'} %}
+<div class="card"><div class="list-group list-group-flush">
+{% for n in rows %}
+  <div class="list-group-item d-flex align-items-center gap-3 {{ '' if n.is_read else 'bg-light' }}">
+    <i class="bi {{ icons.get(n.type, 'bi-bell') }} fs-5"></i>
+    <div class="flex-grow-1"><div class="{{ '' if n.is_read else 'fw-semibold' }}">{{ n.title }}</div><div class="small-muted">{{ n.created_at }}</div></div>
+    <form method="post" action="/notifications/{{ n.id }}/read">{{ M.csrf() }}{% if n.link %}<input type="hidden" name="go" value="1"><button class="btn btn-sm btn-outline-primary">열기</button>{% elif not n.is_read %}<button class="btn btn-sm btn-outline-secondary">읽음</button>{% endif %}</form>
+  </div>
+{% else %}<div class="empty">알림이 없습니다.</div>{% endfor %}
+</div></div>
+{% endblock %}

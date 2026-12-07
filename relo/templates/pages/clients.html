@@ -1,0 +1,43 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}고객사 통합 조회{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">고객사 통합 조회</h1><div class="page-sub">고객사명·산업군·영업 단계·계약 상태·서비스 모듈·담당자로 검색하고 고객사별 영업·운영 이력을 확인합니다.</div></div>
+  <a class="btn btn-sm btn-outline-secondary" href="/clients/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i> 검색 결과 CSV</a>
+</div>
+<div class="card mb-3"><div class="card-body py-2">
+  <form class="row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label">고객사명·고객사 ID·계약 ID</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
+    <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry"><option value="">전체</option>{% for i in industries %}<option {{ 'selected' if f.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">영업 단계</label><select class="form-select form-select-sm" name="stage"><option value="">전체</option>{% for k, v in C.DEAL_STAGES %}<option value="{{ k }}" {{ 'selected' if f.stage == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">계약 상태</label><select class="form-select form-select-sm" name="contract"><option value="">전체</option>{% for k, v in C.CONTRACT_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.contract == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">서비스 모듈</label><select class="form-select form-select-sm" name="module"><option value="">전체</option>{% for code, m in modules.items() %}<option value="{{ code }}" {{ 'selected' if f.module == code }}>{{ m.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner"><option value="">전체</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">진행 단계</label><select class="form-select form-select-sm" name="journey"><option value="">전체</option>{% for k, v in C.JOURNEY %}<option value="{{ k }}" {{ 'selected' if f.journey == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">검색</button></div>
+    <div class="col-md-2"><label class="form-label">고객 상태</label><select class="form-select form-select-sm" name="status"><option value="">전체</option>{% for k, v in C.CLIENT_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">BO 등급</label><select class="form-select form-select-sm" name="grade"><option value="">전체</option>{% for g in 'ABCD' %}<option {{ 'selected' if f.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">정렬</label><select class="form-select form-select-sm" name="sort"><option value="">최근 업데이트</option><option value="name" {{ 'selected' if f.sort == 'name' }}>이름</option><option value="score" {{ 'selected' if f.sort == 'score' }}>BO 점수</option><option value="amount" {{ 'selected' if f.sort == 'amount' }}>계약 금액</option></select></div>
+    <div class="col-md-1"><a class="btn btn-sm btn-outline-secondary w-100" href="/clients/">초기화</a></div>
+  </form>
+</div></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>고객사</th><th>산업군</th><th>진행 단계</th><th>영업 단계</th><th>계약 상태</th><th class="text-end">진행 계약 금액</th><th>BO</th><th>담당</th><th>특이/기회</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><a class="fw-semibold" href="/clients/{{ r.id }}">{{ r.name }}</a><div class="small-muted">{{ r.client_code }} · {{ C.CLIENT_STATUS.get(r.status) }}</div></td>
+    <td>{{ r.industry }}<div class="small-muted">{{ r.size }}</div></td>
+    <td><span class="badge text-bg-light">{{ C.JOURNEY_LABEL.get(r.journey) }}</span></td>
+    <td>{{ M.stage_badge(r.deal_stage) if r.deal_stage else '-' }}</td>
+    <td>{{ M.contract_badge(r.contract_status) if r.contract_status else '-' }}</td>
+    <td class="text-end">{{ r.contract_amt|eok if r.contract_amt else '-' }}</td>
+    <td>{{ M.grade(r.bo_grade) }} <span class="small">{{ r.bo_score }}</span></td>
+    <td>{{ r.owner_name or '-' }}</td>
+    <td>{% if r.anomaly_n %}<span class="badge text-bg-danger">특이 {{ r.anomaly_n }}</span>{% endif %} {% if r.opp_n %}<span class="badge text-bg-warning">기회 {{ r.opp_n }}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="9" class="empty">조건에 맞는 고객사가 없습니다.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{{ M.pager(pg) }}
+{% endblock %}

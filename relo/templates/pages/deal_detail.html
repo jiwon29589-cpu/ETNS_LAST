@@ -1,0 +1,89 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ d.deal_code }} · {{ c.name }}{% endblock %}
+{% block content %}
+{% set editable = has_role('ADMIN','SALES_LEAD','SALES') and can_edit_client(c) %}
+<div class="small-muted"><a href="/deals/">영업 파이프라인</a> / {{ d.deal_code }}</div>
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">{{ d.title }}</h1>
+    <div class="page-sub"><a href="/clients/{{ c.id }}">{{ c.name }}</a> · {{ M.stage_badge(d.stage) }} · 예상 {{ d.expected_amount|won }} · 확률 {{ d.probability }}% · 담당 {{ owner.name if owner else '-' }}{% if d.lost_reason %} · 실주 사유: {{ d.lost_reason }}{% endif %}</div></div>
+  {% if contract %}<a class="btn btn-sm btn-success" href="/contracts/{{ contract.id }}"><i class="bi bi-file-earmark-check"></i> 계약 {{ contract.contract_code }}</a>{% endif %}
+</div>
+<div class="card mb-3"><div class="card-body py-2">
+  <div class="d-flex flex-wrap gap-1 align-items-center">
+    <span class="small fw-semibold me-2">영업 단계</span>
+    {% for code, label in C.DEAL_STAGES %}
+      {% if editable and code != d.stage and d.stage not in ('WON',) %}
+        {% if code == 'LOST' %}
+        <button class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#lost">{{ label }}</button>
+        {% else %}
+        <form method="post" action="/deals/{{ d.id }}/stage" {% if code == 'WON' %}data-confirm="수주 처리하면 승인된 최종 견적으로 계약 초안이 생성됩니다. 진행할까요?"{% endif %}>{{ M.csrf() }}<input type="hidden" name="stage" value="{{ code }}"><button class="btn btn-sm btn-outline-primary">{{ label }}</button></form>
+        {% endif %}
+      {% else %}<span class="btn btn-sm {{ 'btn-navy' if code == d.stage else 'btn-light disabled' }}">{{ label }}</span>{% endif %}
+      {% if not loop.last %}<i class="bi bi-chevron-right small-muted"></i>{% endif %}
+    {% endfor %}
+  </div>
+</div></div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3" id="activities"><div class="card-header">상담·피드백·제안·협의 이력</div>
+      <div class="card-body">
+        {% if editable %}
+        <form method="post" action="/deals/{{ d.id }}/activities" class="row g-2 mb-3 border-bottom pb-3">{{ M.csrf() }}
+          <div class="col-md-3"><select class="form-select form-select-sm" name="type">{% for k, v in C.ACTIVITY_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><input type="datetime-local" class="form-control form-control-sm" name="occurred_at" value="{{ today }}T10:00"></div>
+          <div class="col-12"><textarea class="form-control form-control-sm" name="summary" rows="2" placeholder="상담 내용, 고객사 피드백, 협의 사항 (개인 연락처 등 개인정보 기재 금지)" required></textarea></div>
+          <div class="col-md-6"><input class="form-control form-control-sm" name="next_action" placeholder="다음 액션 (입력 시 할 일 자동 등록)"></div>
+          <div class="col-md-3"><input type="date" class="form-control form-control-sm" name="next_action_date"></div>
+          <div class="col-md-3"><button class="btn btn-sm btn-navy w-100">기록</button></div>
+        </form>
+        {% endif %}
+        <ul class="timeline">{% for a in acts %}<li><i class="bi bi-chat-dots"></i><div><span class="badge text-bg-light">{{ C.ACTIVITY_TYPES.get(a.type) }}</span> {{ a.summary }}{% if a.next_action %}<div class="small text-primary">→ 다음: {{ a.next_action }} ({{ a.next_action_date or '-' }})</div>{% endif %}</div><div class="meta">{{ a.occurred_at }} · {{ a.user_name or '시스템' }}</div></li>
+        {% else %}<li>기록된 활동이 없습니다.</li>{% endfor %}</ul>
+      </div></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between"><span>견적</span>{% if editable %}<a class="btn btn-sm btn-navy" href="/deals/{{ d.id }}/quotes/new"><i class="bi bi-calculator"></i> 견적 작성</a>{% endif %}</div>
+      {% if not cur %}<div class="small text-warning px-3 pt-2"><i class="bi bi-info-circle"></i> 확정된 큐레이션이 없습니다. <a href="/clients/{{ c.id }}/profile">고객사 분석</a> 후 견적을 작성하면 추천 모듈이 자동 반영됩니다.</div>{% endif %}
+      <table class="table"><thead><tr><th>버전</th><th class="text-end">합계(VAT 포함)</th><th>상태</th></tr></thead><tbody>
+      {% for qt in quotes %}<tr><td><a href="/deals/{{ d.id }}/quotes/{{ qt.id }}">v{{ qt.version }}</a> <span class="small-muted">{{ qt.created_at|d }}</span></td><td class="text-end">{{ qt.total|won }}</td><td>{{ M.approval_badge(qt.approval_status) }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">견적이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card mb-3"><div class="card-header">제안서·영업 메일 자동 생성</div><div class="card-body">
+      {% if editable %}
+      <form method="post" action="/deals/{{ d.id }}/proposal/new" class="mb-2">{{ M.csrf() }}<button class="btn btn-sm btn-navy w-100"><i class="bi bi-file-earmark-richtext"></i> 맞춤형 제안서 생성</button></form>
+      <form method="post" action="/deals/{{ d.id }}/emails/new" class="input-group input-group-sm">{{ M.csrf() }}
+        <select class="form-select" name="sub_type">{% for k, v in C.EMAIL_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <button class="btn btn-outline-primary"><i class="bi bi-envelope"></i> 메일 초안 생성</button></form>
+      {% endif %}
+      <div class="list-group list-group-flush mt-2">
+      {% for doc in docs %}<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/documents/{{ doc.id }}"><span>{{ C.DOC_TYPES.get(doc.doc_type) }}{% if doc.sub_type and doc.doc_type == 'EMAIL' %}·{{ C.EMAIL_TYPES.get(doc.sub_type) }}{% endif %} <span class="small-muted">v{{ doc.version }}</span></span>{{ M.approval_badge(doc.approval_status) }}</a>
+      {% else %}<div class="empty">생성된 문서가 없습니다.</div>{% endfor %}
+      </div>
+    </div></div>
+    <div class="card mb-3"><div class="card-header">후속 업무 (자동 추천 포함)</div><div class="list-group list-group-flush">
+      {% for t in tasks %}<div class="list-group-item d-flex align-items-center gap-2">
+        <form method="post" action="/tasks/{{ t.id }}/toggle">{{ M.csrf() }}<button class="btn btn-sm {{ 'btn-outline-success' if t.status == 'OPEN' else 'btn-success' }}"><i class="bi bi-check"></i></button></form>
+        <div class="flex-grow-1 {{ 'text-decoration-line-through text-muted' if t.status == 'DONE' }}">{{ t.title }}<div class="small-muted">{{ t.assignee_name }} · {{ '자동' if t.source == 'AUTO' else '수동' }}</div></div><span class="small">{{ t.due_date }}</span></div>
+      {% else %}<div class="empty">업무가 없습니다.</div>{% endfor %}
+    </div></div>
+    {% if editable %}
+    <div class="card"><div class="card-header">딜 정보 수정</div><div class="card-body">
+      <form method="post" action="/deals/{{ d.id }}/edit" class="row g-2">{{ M.csrf() }}
+        <div class="col-12"><input class="form-control form-control-sm" name="title" value="{{ d.title }}"></div>
+        <div class="col-6"><label class="form-label">예상 금액</label><input type="number" class="form-control form-control-sm" name="expected_amount" value="{{ d.expected_amount }}"></div>
+        <div class="col-6"><label class="form-label">확률(%)</label><input type="number" class="form-control form-control-sm" name="probability" value="{{ d.probability }}" min="0" max="100"></div>
+        {% if has_role('ADMIN','SALES_LEAD') %}<div class="col-12"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner_id">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == d.owner_id }}>{{ u.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-outline-primary flex-fill">저장</button></div>
+      </form>
+      {% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/deals/{{ d.id }}/delete" data-confirm="딜을 삭제(휴지통 이동)할까요?" class="mt-2">{{ M.csrf() }}<button class="btn btn-sm btn-outline-danger w-100">딜 삭제</button></form>{% endif %}
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+<div class="modal fade" id="lost" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/deals/{{ d.id }}/stage">{{ M.csrf() }}<input type="hidden" name="stage" value="LOST">
+  <div class="modal-header"><h5 class="modal-title">실주 처리</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><label class="form-label">실주 사유</label><input class="form-control" name="lost_reason" required placeholder="예: 예산 미확보, 경쟁사 선정"></div>
+  <div class="modal-footer"><button class="btn btn-dark">실주 처리</button></div></form>
+</div></div></div>
+{% endblock %}

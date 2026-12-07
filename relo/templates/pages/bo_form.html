@@ -1,0 +1,26 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}BO 수동 등록{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">BO 수동 등록</h1>
+<div class="page-sub mb-3">이미 등록된 기업(사업자번호 또는 정규화 기업명 일치)이면 신호가 기존 고객사 이력에 자동 통합됩니다.</div>
+<form method="post" class="card"><div class="card-body">{{ M.csrf() }}
+  <div class="row g-3">
+    <div class="col-md-5"><label class="form-label">기업명 *</label><input class="form-control" name="name" value="{{ fm.get('name','') }}" required></div>
+    <div class="col-md-3"><label class="form-label">사업자등록번호</label><input class="form-control" name="biz_reg_no" value="{{ fm.get('biz_reg_no','') }}" placeholder="000-00-00000"></div>
+    <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select" name="industry">{% for i in industries %}<option>{{ i }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">기업 규모</label><select class="form-select" name="size">{% for s in sizes %}<option>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">수요 유형</label><select class="form-select" name="signal_type">{% for k, v in C.SIGNAL_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">서비스 방향</label><select class="form-select" name="direction">{% for k, v in C.DIRECTIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">예상 지원 인원</label><input type="number" min="0" class="form-control" name="expected_headcount" value="{{ fm.get('expected_headcount','') }}"></div>
+    <div class="col-md-2"><label class="form-label">예정 시점</label><input type="date" class="form-control" name="expected_date"></div>
+    <div class="col-md-2"><label class="form-label">본사 국가</label><input class="form-control" name="origin_country" value="{{ fm.get('origin_country','') }}"></div>
+    <div class="col-md-6"><label class="form-label">수요 신호 제목</label><input class="form-control" name="title" value="{{ fm.get('title','') }}"></div>
+    <div class="col-md-3"><label class="form-label">정보 출처</label><input class="form-control" name="source_name" value="{{ fm.get('source_name','') }}" placeholder="예: 채용 사이트, 뉴스"></div>
+    <div class="col-md-3"><label class="form-label">출처 URL</label><input class="form-control" name="source_url" value="{{ fm.get('source_url','') }}"></div>
+    <div class="col-md-9"><label class="form-label">수요 발생 배경</label><textarea class="form-control" name="background" rows="3">{{ fm.get('background','') }}</textarea></div>
+    <div class="col-md-3"><label class="form-label">담당자</label><select class="form-select" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == me.uid }}>{{ u.name }}</option>{% endfor %}</select></div>
+    <div class="col-12"><label class="form-label">메모</label><input class="form-control" name="memo" value="{{ fm.get('memo','') }}"><div class="small-muted mt-1">개인 연락처·성명 등 개인정보는 입력하지 마세요.</div></div>
+  </div>
+</div><div class="card-footer bg-white text-end"><a href="/bo/" class="btn btn-outline-secondary">취소</a> <button class="btn btn-navy">등록하고 점수 산정</button></div></form>
+{% endblock %}

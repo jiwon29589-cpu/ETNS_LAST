@@ -1,0 +1,197 @@
+"""SQLite 접근 헬퍼 (Flask app context 기반)."""
+import json
+import os
+import sqlite3
+from datetime import date, datetime, timedelta
+
+from flask import current_app, g, has_request_context, request, session
+
+
+def _dict_factory(cursor, row):
+    return {col[0]: row[idx] for idx, col in enumerate(cursor.description)}
+
+
+def get_db():
+    if "db" not in g:
+        conn = sqlite3.connect(current_app.config["DATABASE"], timeout=30)
+        conn.row_factory = _dict_factory
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        g.db = conn
+    return g.db
+
+
+def close_db(_e=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_schema():
+    path = os.path.join(os.path.dirname(__file__), "schema.sql")
+    with open(path, encoding="utf-8") as f:
+        get_db().executescript(f.read())
+    get_db().commit()
+
+
+def q(sql, args=()):
+    return get_db().execute(sql, args).fetchall()
+
+
+def q1(sql, args=()):
+    return get_db().execute(sql, args).fetchone()
+
+
+def qv(sql, args=(), default=0):
+    row = get_db().execute(sql, args).fetchone()
+    if not row:
+        return default
+    v = list(row.values())[0]
+    return default if v is None else v
+
+
+def ex(sql, args=()):
+    cur = get_db().execute(sql, args)
+    return cur.lastrowid
+
+
+def commit():
+    get_db().commit()
+
+
+def insert(table, data):
+    cols = ", ".join(data.keys())
+    marks = ", ".join("?" for _ in data)
+    return ex(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(data.values()))
+
+
+def update(table, row_id, data, pk="id"):
+    if not data:
+        return
+    sets = ", ".join(f"{k} = ?" for k in data)
+    ex(f"UPDATE {table} SET {sets} WHERE {pk} = ?", tuple(data.values()) + (row_id,))
+
+
+# ---------------------------------------------------------------- 설정·규칙
+def cfg(key, default=None, cast=None):
+    row = q1("SELECT value FROM rule_config WHERE key = ?", (key,))
+    if not row or row["value"] in (None, ""):
+        return default
+    v = row["value"]
+    if cast:
+        try:
+            return cast(v)
+        except (TypeError, ValueError):
+            return default
+    return v
+
+
+def cfgf(key, default=0.0):
+    return cfg(key, default, float)
+
+
+def today():
+    """기준일. 관리자 화면에서 시뮬레이션 날짜를 지정하면 그 날짜를 사용한다."""
+    sim = cfg("sim_date")
+    if sim:
+        try:
+            return datetime.strptime(sim, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+    return date.today()
+
+
+def now_str():
+    t = today()
+    n = datetime.now()
+    return datetime(t.year, t.month, t.day, n.hour, n.minute, n.second).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def today_str():
+    return today().strftime("%Y-%m-%d")
+
+
+def parse_date(s):
+    if not s:
+        return None
+    if isinstance(s, date):
+        return s
+    try:
+        return datetime.strptime(str(s)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def add_business_days(d, n):
+    d = parse_date(d) or today()
+    step = 1 if n >= 0 else -1
+    left = abs(n)
+    while left > 0:
+        d += timedelta(days=step)
+        if d.weekday() < 5:
+            left -= 1
+    return d
+
+
+def business_days_between(a, b):
+    a, b = parse_date(a), parse_date(b)
+    if not a or not b:
+        return 0
+    if b < a:
+        return 0
+    days = 0
+    d = a
+    while d < b:
+        d += timedelta(days=1)
+        if d.weekday() < 5:
+            days += 1
+    return days
+
+
+def nth_business_day(year, month, n):
+    d = date(year, month, 1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    count = 1
+    while count < n:
+        d += timedelta(days=1)
+        if d.weekday() < 5:
+            count += 1
+    return d
+
+
+# ---------------------------------------------------------------- 감사 로그
+def audit(action, entity, entity_id=None, detail=None, user_id=None):
+    uid = user_id
+    uname = None
+    ip = None
+    if has_request_context():
+        uid = uid or session.get("uid")
+        uname = session.get("username")
+        ip = request.remote_addr
+    if isinstance(detail, (dict, list)):
+        detail = json.dumps(detail, ensure_ascii=False, default=str)
+    insert("audit_log", {
+        "user_id": uid, "username": uname or "system", "action": action, "entity": entity,
+        "entity_id": str(entity_id) if entity_id is not None else None,
+        "detail": detail, "ip": ip, "at": now_str(),
+    })
+
+
+def current_uid():
+    if has_request_context():
+        return session.get("uid")
+    return None
+
+
+def jload(s, default=None):
+    if not s:
+        return default if default is not None else {}
+    try:
+        return json.loads(s)
+    except (TypeError, ValueError):
+        return default if default is not None else {}
+
+
+def jdump(o):
+    return json.dumps(o, ensure_ascii=False, default=str)

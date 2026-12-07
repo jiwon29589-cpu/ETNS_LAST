@@ -1,0 +1,56 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}영업 파이프라인{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">영업 파이프라인</h1><div class="page-sub">카드를 끌어 다른 단계에 놓으면 단계가 저장되고 후속 업무·일정이 자동 생성됩니다. 수주로 옮기면 계약 초안이 만들어집니다.</div></div>
+  <div class="d-flex gap-2 align-items-center">
+    <form class="d-flex gap-2">
+      <input class="form-control form-control-sm" name="q" value="{{ f.q }}" placeholder="고객사·딜 검색">
+      <select class="form-select form-select-sm" name="owner" onchange="this.form.submit()"><option value="">전체 담당자</option><option value="me" {{ 'selected' if f.owner == 'me' }}>내 딜</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select>
+      <input type="hidden" name="view" value="{{ f.view }}">
+      <button class="btn btn-sm btn-outline-secondary">검색</button>
+    </form>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary {{ 'active' if f.view != 'list' }}" href="?q={{ f.q }}&owner={{ f.owner }}"><i class="bi bi-kanban"></i></a>
+      <a class="btn btn-outline-secondary {{ 'active' if f.view == 'list' }}" href="?q={{ f.q }}&owner={{ f.owner }}&view=list"><i class="bi bi-list-ul"></i></a>
+    </div>
+    <a class="btn btn-sm btn-outline-secondary" href="/deals/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i></a>
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}<button class="btn btn-sm btn-navy" data-bs-toggle="modal" data-bs-target="#newdeal"><i class="bi bi-plus-lg"></i> 딜 생성</button>{% endif %}
+  </div>
+</div>
+{% if f.view == 'list' %}
+<div class="card"><table class="table table-hover"><thead><tr><th>딜</th><th>고객사</th><th>단계</th><th class="text-end">예상 금액</th><th>확률</th><th>담당</th><th>최근 활동</th></tr></thead><tbody>
+{% for d in rows %}<tr><td><a href="/deals/{{ d.id }}">{{ d.deal_code }}</a><div class="small-muted">{{ d.title }}</div></td><td><a href="/clients/{{ d.client_id }}">{{ d.client_name }}</a></td><td>{{ M.stage_badge(d.stage) }}</td><td class="text-end">{{ d.expected_amount|won }}</td><td>{{ d.probability }}%</td><td>{{ d.owner_name or '-' }}</td><td>{{ d.last_act|d }}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">딜이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+{% else %}
+<div class="kanban">
+  {% for code, label in C.DEAL_STAGES %}
+  <div class="col" data-stage="{{ code }}">
+    <div class="col-head"><span>{{ label }} <span class="badge text-bg-light">{{ cols[code]|length }}</span></span><span class="small-muted">{{ sums[code]|eok }}</span></div>
+    <div class="cards">
+      {% for d in cols[code] %}
+      <div class="deal" draggable="{{ 'true' if has_role('ADMIN','SALES_LEAD','SALES') else 'false' }}" data-id="{{ d.id }}">
+        <a href="/deals/{{ d.id }}" class="fw-semibold d-block">{{ d.client_name }}</a>
+        <div class="small-muted text-truncate">{{ d.title }}</div>
+        <div class="d-flex justify-content-between mt-1"><span>{{ d.expected_amount|eok }}</span><span class="small-muted">{{ d.owner_name or '-' }}</span></div>
+        {% if d.last_act %}<div class="small-muted">최근 활동 {{ d.last_act|d }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+<div class="modal fade" id="newdeal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/deals/new">{{ M.csrf() }}
+  <div class="modal-header"><h5 class="modal-title">영업 딜 생성</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <label class="form-label">고객사</label><select class="form-select mb-2" name="client_id" required>{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <label class="form-label">딜 제목</label><input class="form-control mb-2" name="title" placeholder="비우면 자동 생성">
+    <label class="form-label">예상 금액(원)</label><input type="number" class="form-control" name="expected_amount" min="0" step="100000">
+  </div>
+  <div class="modal-footer"><button class="btn btn-navy">생성</button></div></form>
+</div></div></div>
+{% endblock %}
+{% block scripts %}<script>initKanban();</script>{% endblock %}

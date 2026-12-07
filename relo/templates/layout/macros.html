@@ -1,0 +1,78 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro pager(pg) %}
+{% if pg.pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center mt-3">
+  <span class="small-muted">총 {{ pg.total }}건 · {{ pg.page }}/{{ pg.pages }} 페이지</span>
+  <ul class="pagination pagination-sm mb-0">
+    {% set args = request.args.to_dict() %}
+    {% set start = [pg.page - 3, 1]|max %}{% set end = [pg.page + 3, pg.pages]|min %}
+    <li class="page-item {{ 'disabled' if pg.page == 1 }}"><a class="page-link" href="?{{ args|merge_page(pg.page - 1) }}">‹</a></li>
+    {% for p in range(start, end + 1) %}
+    <li class="page-item {{ 'active' if p == pg.page }}"><a class="page-link" href="?{{ args|merge_page(p) }}">{{ p }}</a></li>
+    {% endfor %}
+    <li class="page-item {{ 'disabled' if pg.page == pg.pages }}"><a class="page-link" href="?{{ args|merge_page(pg.page + 1) }}">›</a></li>
+  </ul>
+</nav>
+{% else %}<div class="small-muted mt-2">총 {{ pg.total }}건</div>{% endif %}
+{% endmacro %}
+
+{% macro approval_badge(s) %}
+{% set cls = {'DRAFT':'secondary','REVIEW_REQUESTED':'warning','APPROVED':'success','REJECTED':'danger'} %}
+<span class="badge text-bg-{{ cls.get(s, 'secondary') }}">{{ C.APPROVAL.get(s, s) }}</span>
+{% endmacro %}
+
+{% macro contract_badge(s) %}
+{% set cls = {'DRAFT':'secondary','ACTIVE':'success','EXPIRING':'warning','EXPIRED':'dark','TERMINATED':'danger','RENEWED':'info'} %}
+<span class="badge text-bg-{{ cls.get(s, 'secondary') }}">{{ C.CONTRACT_STATUS.get(s, s) }}</span>
+{% endmacro %}
+
+{% macro stage_badge(s) %}
+{% set cls = {'LEAD':'secondary','CONTACT':'info','NEEDS':'info','PROPOSAL':'primary','NEGOTIATION':'warning','WON':'success','LOST':'dark'} %}
+<span class="badge text-bg-{{ cls.get(s, 'secondary') }}">{{ C.DEAL_STAGE_LABEL.get(s, s) }}</span>
+{% endmacro %}
+
+{% macro sev_badge(s) %}
+{% set cls = {'HIGH':'danger','MEDIUM':'warning','LOW':'secondary'} %}
+<span class="badge text-bg-{{ cls.get(s, 'secondary') }}">{{ C.SEVERITY.get(s, s) }}</span>
+{% endmacro %}
+
+{% macro bo_badge(s) %}
+{% set cls = {'NEW':'primary','REVIEWING':'info','QUALIFIED':'success','CONVERTED':'dark','DROPPED':'secondary'} %}
+<span class="badge text-bg-{{ cls.get(s, 'secondary') }}">{{ C.BO_STATUS.get(s, s) }}</span>
+{% endmacro %}
+
+{% macro grade(g) %}<span class="grade grade-{{ g or 'D' }}">{{ g or '-' }}</span>{% endmacro %}
+
+{# 검토·승인 박스: kind = document | quote | report #}
+{% macro approval_box(kind, obj, um) %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-patch-check"></i> 검토·승인</span>{{ approval_badge(obj.approval_status) }}</div>
+  <div class="card-body small">
+    {% if obj.reviewer_id %}<div class="mb-2">검토자 <strong>{{ um.get(obj.reviewer_id, '-') }}</strong> · {{ obj.reviewed_at or '' }}{% if obj.review_comment %}<div class="text-danger mt-1">의견: {{ obj.review_comment }}</div>{% endif %}</div>{% endif %}
+    {% if obj.approval_status != 'APPROVED' %}
+      <div class="watermark-note mb-2"><i class="bi bi-exclamation-triangle"></i> 자동 생성 산출물은 담당자 검토·팀장 승인 후 활용할 수 있습니다. 승인 전 PDF에는 DRAFT 워터마크가 들어갑니다.</div>
+    {% endif %}
+    {% if obj.approval_status in ('DRAFT', 'REJECTED') and has_role('ADMIN','SALES_LEAD','SALES','OPS') %}
+      <form method="post" action="/review/{{ kind }}/{{ obj.id }}/request">{{ csrf() }}<button class="btn btn-sm btn-warning w-100"><i class="bi bi-send"></i> 팀장 검토 요청</button></form>
+    {% endif %}
+    {% if obj.approval_status == 'REVIEW_REQUESTED' and has_role('ADMIN','SALES_LEAD') %}
+      <form method="post" action="/review/{{ kind }}/{{ obj.id }}/decide" class="mt-2">{{ csrf() }}
+        <textarea name="comment" class="form-control form-control-sm mb-2" rows="2" placeholder="검토 의견 (반려 시 필수)"></textarea>
+        <div class="d-flex gap-2">
+          <button name="action" value="approve" class="btn btn-sm btn-success flex-fill"><i class="bi bi-check-lg"></i> 승인</button>
+          <button name="action" value="reject" class="btn btn-sm btn-outline-danger flex-fill"><i class="bi bi-x-lg"></i> 반려</button>
+        </div>
+      </form>
+    {% elif obj.approval_status == 'REVIEW_REQUESTED' %}
+      <div class="text-muted">팀장 검토 대기 중입니다.</div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro delta(v, unit='%', reverse=False) %}
+{% if v is none %}<span class="small-muted">-</span>
+{% else %}{% set good = (v > 0) != reverse %}
+<span class="{{ 'up' if (good and v != 0) else ('down' if v != 0 else 'text-muted') }}">{{ '▲' if v > 0 else ('▼' if v < 0 else '―') }} {{ v|abs }}{{ unit }}</span>{% endif %}
+{% endmacro %}

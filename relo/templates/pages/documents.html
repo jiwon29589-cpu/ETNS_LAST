@@ -1,0 +1,15 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}제안서·메일·문서{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">자동 생성 문서</h1>
+<div class="page-sub mb-3">제안서·영업 메일·인수인계서·추가 제안서. 담당자 검토와 팀장 승인을 거친 문서만 최종 PDF·.eml로 활용합니다.</div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
+  <div class="col-md-3"><label class="form-label">문서 구분</label><select class="form-select form-select-sm" name="type"><option value="">전체</option>{% for k, v in C.DOC_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if typ == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><label class="form-label">승인 상태</label><select class="form-select form-select-sm" name="status"><option value="">전체</option>{% for k, v in C.APPROVAL.items() %}<option value="{{ k }}" {{ 'selected' if st == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-navy w-100">조회</button></div>
+</form></div></div>
+<div class="card"><table class="table table-hover"><thead><tr><th>구분</th><th>고객사</th><th>제목</th><th>버전</th><th>상태</th><th>작성자</th><th>수정일</th><th></th></tr></thead><tbody>
+{% for d in rows %}<tr><td>{{ C.DOC_TYPES.get(d.doc_type) }}{% if d.doc_type == 'EMAIL' %}<div class="small-muted">{{ C.EMAIL_TYPES.get(d.sub_type) }}</div>{% endif %}</td><td><a href="/clients/{{ d.client_id }}">{{ d.client_name }}</a></td><td><a href="/documents/{{ d.id }}">{{ d.title }}</a></td><td>v{{ d.version }}</td><td>{{ M.approval_badge(d.approval_status) }}{% if d.submitted_at %} <span class="badge text-bg-info">제출</span>{% endif %}</td><td>{{ d.creator or '시스템' }}</td><td>{{ d.updated_at|d }}</td><td><a class="btn btn-sm btn-outline-secondary" href="/documents/{{ d.id }}/pdf"><i class="bi bi-filetype-pdf"></i></a></td></tr>
+{% else %}<tr><td colspan="8" class="empty">문서가 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

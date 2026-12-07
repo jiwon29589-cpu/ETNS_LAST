@@ -1,0 +1,82 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}BO 발굴{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">잠재 고객사 BO 발굴</h1>
+    <div class="page-sub">외국인 채용·외국계 국내 진출·해외 진출·주재원 파견 신호를 수집해 자동 분류하고 BO 점수로 영업 우선순위를 추천합니다.
+      {% if last %}<br>최근 수집: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}
+    <form method="post" action="/bo/collect">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-cloud-download"></i> 수집 실행</button></form>
+    <a class="btn btn-sm btn-outline-primary" href="/bo/new"><i class="bi bi-plus-lg"></i> BO 수동 등록</a>
+    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#upload"><i class="bi bi-upload"></i> CSV 업로드</button>
+    {% endif %}
+    <a class="btn btn-sm btn-outline-warning" href="/bo/duplicates"><i class="bi bi-intersect"></i> 중복 후보 <span class="badge text-bg-warning">{{ stats.dup }}</span></a>
+    {% if has_role('ADMIN','SALES_LEAD') %}<form method="post" action="/bo/rescore">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-calculator"></i> 점수 재계산</button></form>{% endif %}
+    <a class="btn btn-sm btn-outline-secondary" href="/bo/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i> CSV</a>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col"><div class="card kpi"><div class="label">관리 중 BO</div><div class="value">{{ stats.total }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">A등급 BO</div><div class="value">{{ stats.a }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">미검토 신규</div><div class="value">{{ stats.new }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">최근 7일 신호</div><div class="value">{{ stats.week }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">중복 후보</div><div class="value">{{ stats.dup }}</div></div></div>
+</div>
+<div class="card mb-3"><div class="card-body py-2">
+  <form class="row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label">기업명·ID</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
+    <div class="col-md-2"><label class="form-label">수요 유형</label><select class="form-select form-select-sm" name="type"><option value="">전체</option>{% for k, v in C.SIGNAL_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry"><option value="">전체</option>{% for i in industries %}<option {{ 'selected' if f.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">등급</label><select class="form-select form-select-sm" name="grade"><option value="">전체</option>{% for g in 'ABCD' %}<option {{ 'selected' if f.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status"><option value="">진행</option>{% for k, v in C.BO_STATUS.items() if k != 'CONVERTED' %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner"><option value="">전체</option><option value="none" {{ 'selected' if f.owner == 'none' }}>미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><label class="form-label">정렬</label><select class="form-select form-select-sm" name="sort"><option value="">우선순위</option><option value="score" {{ 'selected' if f.sort == 'score' }}>점수</option><option value="recent" {{ 'selected' if f.sort == 'recent' }}>최근 신호</option><option value="name" {{ 'selected' if f.sort == 'name' }}>이름</option></select></div>
+    <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">검색</button></div>
+  </form>
+</div></div>
+<form method="post" action="/bo/bulk">{{ M.csrf() }}
+<div class="card">
+  {% if has_role('ADMIN','SALES_LEAD') %}
+  <div class="card-header d-flex gap-2 align-items-center small">
+    <span>선택 항목 일괄 처리:</span>
+    <select class="form-select form-select-sm w-auto" name="owner_id"><option value="">담당자 유지</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select>
+    <select class="form-select form-select-sm w-auto" name="bo_status"><option value="">상태 유지</option>{% for k in ['NEW','REVIEWING','QUALIFIED','DROPPED'] %}<option value="{{ k }}">{{ C.BO_STATUS[k] }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-outline-primary">적용</button>
+  </div>{% endif %}
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr>{% if has_role('ADMIN','SALES_LEAD') %}<th><input type="checkbox" data-check-all=".row-check"></th>{% endif %}<th>순위</th><th>등급</th><th>기업명</th><th>산업군 / 규모</th><th>최근 수요 신호</th><th>신호</th><th>BO 점수</th><th>담당</th><th>상태</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      {% if has_role('ADMIN','SALES_LEAD') %}<td><input type="checkbox" class="row-check" name="ids" value="{{ r.id }}"></td>{% endif %}
+      <td class="small-muted">{{ (pg.page - 1) * 20 + loop.index }}</td>
+      <td>{{ M.grade(r.bo_grade) }}</td>
+      <td><a href="/bo/{{ r.id }}" class="fw-semibold">{{ r.name }}</a> {% if r.dup_n %}<span class="badge text-bg-warning" title="중복 후보">중복?</span>{% endif %}<div class="small-muted">{{ r.client_code }}</div></td>
+      <td>{{ r.industry }}<div class="small-muted">{{ r.size }}</div></td>
+      <td><span class="badge text-bg-light">{{ C.SIGNAL_TYPES.get(r.last_type, '-') }}</span><div class="small-muted">{{ r.last_signal|d }}</div></td>
+      <td>{{ r.signal_n }}</td>
+      <td style="min-width:110px"><div class="d-flex justify-content-between small"><strong>{{ r.bo_score }}</strong><span class="small-muted">우선 {{ r.bo_priority }}</span></div><div class="score-bar"><div style="width: {{ r.bo_score }}%"></div></div></td>
+      <td>{{ r.owner_name or '미배정' }}</td>
+      <td>{{ M.bo_badge(r.bo_status) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="10" class="empty">조건에 맞는 BO가 없습니다.</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+</form>
+{{ M.pager(pg) }}
+
+<div class="modal fade" id="upload" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/bo/upload" enctype="multipart/form-data">{{ M.csrf() }}
+  <div class="modal-header"><h5 class="modal-title">BO CSV 일괄 업로드</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <p class="small">템플릿 컬럼: 기업명, 사업자등록번호, 산업군, 기업규모, 신호유형, 예상지원인원, 예정일, 수요배경, 출처, 출처URL</p>
+    <p class="small text-danger"><i class="bi bi-shield-lock"></i> 성명·연락처·여권번호 등 개인정보 컬럼이나 값이 포함되면 업로드가 거부됩니다.</p>
+    <input type="file" class="form-control" name="file" accept=".csv" required>
+    <a class="small d-inline-block mt-2" href="/bo/template.csv"><i class="bi bi-download"></i> 템플릿 내려받기</a>
+  </div>
+  <div class="modal-footer"><button class="btn btn-navy">업로드</button></div>
+  </form>
+</div></div></div>
+{% endblock %}

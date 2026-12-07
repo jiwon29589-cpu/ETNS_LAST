@@ -1,0 +1,18 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}승인 대기함{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">{{ '승인 대기함' if lead else '내 문서 승인 현황' }}</h1>
+<div class="page-sub mb-3">{{ '팀원이 검토를 요청한 제안서·메일·인수인계서·견적·리포트입니다. 항목을 열어 승인 또는 반려하세요.' if lead else '내가 작성한 문서 중 승인되지 않은 항목입니다.' }}</div>
+<div class="card"><table class="table table-hover">
+  <thead><tr><th>구분</th><th>고객사</th><th>제목</th><th>상태</th><th>일시</th><th></th></tr></thead>
+  <tbody>
+  {% set kinds = {'document':'문서','quote':'견적','report':'리포트'} %}
+  {% for a in items %}
+  <tr><td><span class="badge text-bg-light">{{ kinds[a.kind] }}</span></td><td>{{ a.client }}</td><td><a href="{{ a.url }}">{{ a.title }}</a></td><td>{{ M.approval_badge(a.status) }}</td><td class="small-muted">{{ a.at }}</td>
+  <td class="text-end">{% if lead and a.status == 'REVIEW_REQUESTED' %}
+    <form method="post" action="/review/{{ a.kind }}/{{ a.id }}/decide" class="d-inline" data-confirm="승인하시겠습니까?">{{ M.csrf() }}<input type="hidden" name="next" value="/approvals"><button name="action" value="approve" class="btn btn-sm btn-success">승인</button></form>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ a.url }}">검토</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">대기 중인 항목이 없습니다.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endblock %}
