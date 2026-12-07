@@ -1,0 +1,17 @@
+{% extends "layout/base.html" %}
+{% block title %}버전 비교{% endblock %}
+{% block content %}
+<h1 class="page-title mb-1">버전 비교 — {{ d.doc_no }}</h1>
+<div class="page-sub mb-3"><a href="/docs/{{ d.id }}">문서로 돌아가기</a></div>
+<form class="d-flex gap-2 mb-3" style="max-width:420px">
+  <select class="form-select form-select-sm" name="a">{% for v in versions %}<option value="{{ v.version }}" {{ 'selected' if v.version == va }}>v{{ v.version }}{{ ' (승인본)' if v.is_approved }}</option>{% endfor %}</select>
+  <span class="align-self-center">→</span>
+  <select class="form-select form-select-sm" name="b">{% for v in versions %}<option value="{{ v.version }}" {{ 'selected' if v.version == vb }}>v{{ v.version }}{{ ' (승인본)' if v.is_approved }}</option>{% endfor %}</select>
+  <button class="btn btn-sm btn-navy">비교</button></form>
+{% if res.title_changed %}<div class="alert alert-info py-2">제목: {{ res.a.title }} → {{ res.b.title }}</div>{% endif %}
+{% for s in res.sections %}
+<div class="card mb-2"><div class="card-header d-flex justify-content-between">{{ s.title }}
+  <span class="badge text-bg-{{ {'same':'light','changed':'warning','added':'success','removed':'danger'}[s.state] }}">{{ {'same':'변경 없음','changed':'변경','added':'추가','removed':'삭제'}[s.state] }}</span></div>
+  {% if s.diff %}<div class="card-body small pre">{% for ln in s.diff %}<div class="{{ 'text-success' if ln.startswith('+') else 'text-danger' }}">{{ ln }}</div>{% endfor %}</div>{% endif %}
+</div>{% endfor %}
+{% endblock %}

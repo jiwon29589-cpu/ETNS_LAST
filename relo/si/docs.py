@@ -466,6 +466,40 @@ def as_text(d):
     return "\n".join(lines)
 
 
+def docx_bytes(d, version_row=None):
+    from ..services.docx import build
+    secs = jload(version_row["content_json"], []) if version_row else d["sections"]
+    ver = version_row["version"] if version_row else d["version"]
+    wm = None if d["approved_version"] == ver else "DRAFT · 승인 전"
+    footer = "고객 제출용" if d["audience"] == "EXTERNAL" else "대외비 · 내부 검토용"
+    meta = (f"문서번호 {d['doc_no']} · v{ver} · {today()}" if d["audience"] == "EXTERNAL" else
+            f"문서번호 {d['doc_no']} · v{ver} · {DOC_STATUS.get(d['status'])} · 작성 {d['author_name'] or '-'} · {today()}")
+    return build(version_row["title"] if version_row else d["title"], meta, secs, wm,
+                 f"{cfg('doc_header', 'RELO 릴로사업팀')} · {footer}")
+
+
+def compare_versions(doc_id, va, vb):
+    """두 버전을 섹션 단위로 비교한다."""
+    import difflib
+    rows = {v["version"]: v for v in q("SELECT * FROM sales_doc_version WHERE doc_id = ? AND version IN (?, ?)",
+                                       (doc_id, va, vb))}
+    if va not in rows or vb not in rows:
+        return None
+    a = {s["title"]: s["body"] for s in jload(rows[va]["content_json"], [])}
+    b = {s["title"]: s["body"] for s in jload(rows[vb]["content_json"], [])}
+    out = []
+    for title in list(dict.fromkeys(list(a) + list(b))):
+        old, new = a.get(title), b.get(title)
+        if old == new:
+            out.append({"title": title, "state": "same", "diff": []})
+            continue
+        state = "added" if old is None else "removed" if new is None else "changed"
+        diff = [ln for ln in difflib.ndiff((old or "").split("\n"), (new or "").split("\n")) if ln[:1] in "+-"]
+        out.append({"title": title, "state": state, "diff": diff})
+    return {"a": rows[va], "b": rows[vb], "sections": out,
+            "title_changed": rows[va]["title"] != rows[vb]["title"]}
+
+
 def pdf_bytes(d, version_row=None):
     from ..services.pdf import sales_doc_pdf
     secs = jload(version_row["content_json"], []) if version_row else d["sections"]

@@ -206,6 +206,16 @@ def parse():
     if request.method == "GET":
         return render_template("pages/bo_parse.html", bo_type=bo_type, text="")
     text = request.form.get("text", "")
+    if request.form.get("action") == "fetch":
+        from ..si import discover
+        try:
+            final_url, text = discover.fetch((request.form.get("source_url") or "").strip())
+        except discover.FetchError as e:
+            flash(str(e), "danger")
+            return render_template("pages/bo_parse.html", bo_type=bo_type, text=text), 400
+        audit("URL_FETCH", "bo", None, {"url": final_url})
+        commit()
+        flash(f"URL 본문을 가져와 분석했습니다: {final_url} — 원문과 대조해 확인하세요.", "info")
     if len(text.strip()) < 20:
         flash("분석할 공고문·게시글 텍스트를 20자 이상 붙여넣으세요.", "warning")
         return render_template("pages/bo_parse.html", bo_type=bo_type, text=text), 400

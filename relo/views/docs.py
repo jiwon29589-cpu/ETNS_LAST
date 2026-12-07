@@ -182,6 +182,30 @@ def pdf(doc_id):
     return file_response(data, f"{d['doc_no']}_v{ver or d['version']}_{d['type_label']}.pdf", "application/pdf")
 
 
+@bp.route("/docs/<int:doc_id>/docx")
+def docx(doc_id):
+    d = _load(doc_id)
+    ver = request.args.get("v", type=int)
+    vrow = q1("SELECT * FROM sales_doc_version WHERE doc_id = ? AND version = ?", (doc_id, ver)) if ver else None
+    data = doc_svc.docx_bytes(d, vrow)
+    audit("EXPORT_DOCX", "sales_doc", doc_id, {"version": ver or d["version"]})
+    commit()
+    return file_response(data, f"{d['doc_no']}_v{ver or d['version']}_{d['type_label']}.docx",
+                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+@bp.route("/docs/<int:doc_id>/compare")
+def compare(doc_id):
+    d = _load(doc_id)
+    va = request.args.get("a", type=int) or max(d["version"] - 1, 1)
+    vb = request.args.get("b", type=int) or d["version"]
+    res = doc_svc.compare_versions(doc_id, va, vb)
+    if not res:
+        flash("비교할 버전을 찾을 수 없습니다.", "warning")
+        return redirect(url_for("docs.detail", doc_id=doc_id))
+    return render_template("pages/doc_compare.html", d=d, res=res, versions=doc_svc.versions(doc_id), va=va, vb=vb)
+
+
 @bp.route("/docs/<int:doc_id>/text")
 def text(doc_id):
     d = _load(doc_id)
