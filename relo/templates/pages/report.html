@@ -3,7 +3,7 @@
 {% block title %}{{ r.title }}{% endblock %}
 {% block content %}
 {% set k = r.kpi %}{% set kk = k.kpi %}{% set pv = k.prev %}{% set ch = k.change %}
-<div class="small-muted"><a href="/reports/">결과 리포트</a> / <a href="/clients/{{ c.id }}">{{ c.name }}</a></div>
+<div class="small-muted"><a href="/reports/">Report &amp; Growth</a> / <a href="/clients/{{ c.id }}">{{ c.name }}</a></div>
 <div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
   <div><h1 class="page-title">{{ c.name }} {{ C.PERIOD_TYPES[r.period_type] }} 결과 리포트</h1>
     <div class="page-sub">{{ r.period_start }} ~ {{ r.period_end }} (비교 기간 {{ k.period.prev_start }} ~ {{ k.period.prev_end }}) · 계약 {{ ct.contract_code }} · {{ M.approval_badge(r.approval_status) }}{% if r.submitted_at %} <span class="badge text-bg-info">{{ r.submitted_at }} 제출</span>{% endif %}</div></div>
@@ -42,7 +42,19 @@
       {% if not locked %}<div class="card-footer bg-white text-end"><button class="btn btn-navy">인사이트 저장</button></div>{% endif %}
     </form>
   </div>
-  <div class="col-lg-4">{{ M.approval_box('report', r, um) }}</div>
+  <div class="col-lg-4">{{ M.approval_box('report', r, um) }}
+    <div class="card"><div class="card-header">재계약·추가 서비스 근거 → BO 재등록</div>
+      <form method="post" action="/reports/{{ r.id }}/rebo">{{ M.csrf() }}
+      <div class="list-group list-group-flush">
+        {% for o in opps %}<label class="list-group-item small d-flex gap-2"><input class="form-check-input mt-1" type="checkbox" name="opp_ids" value="{{ o.id }}" {{ 'checked' if loop.first }}>
+          <span><span class="badge text-bg-warning">{{ C.OPP_TYPES[o.opp_type] }}</span> <a href="/opportunities/{{ o.id }}">{{ o.title }}</a><div class="small-muted">{{ o.rationale }} · 예상 {{ o.expected_amount|eok }}</div></span></label>
+        {% else %}<div class="empty small">이 계약에서 발굴된 추가 영업 기회가 없습니다. ESRM 모의 동기화 후 다시 확인하세요.</div>{% endfor %}
+      </div>
+      {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<div class="card-body"><button class="btn btn-sm btn-navy w-100" {{ 'disabled' if c.rebo_at }}><i class="bi bi-radar"></i> {{ '이미 후속 BO로 등록됨' if c.rebo_at else 'BO Radar에 후속 BO로 재등록' }}</button>
+        <div class="small-muted mt-1">고객사에 자동 발송하지 않습니다. 담당자가 검토 후 추가 제안을 진행합니다.</div></div>{% endif %}
+      </form>
+    </div>
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}

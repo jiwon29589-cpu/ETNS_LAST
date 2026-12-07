@@ -60,6 +60,23 @@ def can_edit_client(client):
     return False
 
 
+def require_client_write(client_id):
+    """고객사 단위 쓰기 권한 (PRD 4장): 팀장·관리자 전체, 영업은 담당·미배정 고객사,
+    운영은 본인이 운영 담당인 계약이 있는 고객사만."""
+    role = session.get("role")
+    if role in LEAD_ROLES:
+        return
+    client = q1("SELECT id, owner_id FROM client WHERE id = ?", (client_id,)) if client_id else None
+    if not client:
+        abort(403)
+    if role == "SALES" and client["owner_id"] in (None, session.get("uid")):
+        return
+    if role == "OPS" and q1("SELECT 1 FROM contract WHERE client_id = ? AND ops_owner_id = ? AND is_deleted = 0",
+                            (client_id, session.get("uid"))):
+        return
+    abort(403)
+
+
 def require_client_edit(client):
     if not client or not can_edit_client(client):
         abort(403)

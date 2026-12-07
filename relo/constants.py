@@ -13,6 +13,50 @@ SIGNAL_TYPES = {
     "FOREIGN_ENTRY": "외국계 국내 진출",
     "OVERSEAS_EXPANSION": "국내기업 해외 진출",
     "EXPAT_DISPATCH": "주재원 파견",
+    "EXISTING_DEMAND": "기존 고객 추가 수요",
+}
+
+# 제안서 03장: 수요 신호별 추천 접근 / 서비스 (예시)
+SIGNAL_APPROACH = {
+    "FOREIGN_HIRING": ("인사팀 대상 초기정착 패키지", ["IMM", "HOU", "SET"]),
+    "FOREIGN_ENTRY": ("법인 설립·확장 맞춤 패키지", ["LFT", "HOU", "SET", "HOT"]),
+    "OVERSEAS_EXPANSION": ("해외 파견 지원 (필요 시 무빙 연계)", ["OUT", "DEP", "MOV"]),
+    "EXPAT_DISPATCH": ("해외 파견 지원 (필요 시 무빙 연계)", ["OUT", "DEP", "MOV"]),
+    "EXISTING_DEMAND": ("Hotline 또는 추가 모듈 검토 — 계약 범위 확인 후 제안", ["HOT"]),
+}
+
+SEGMENTS = {"BTB": "BTB 민간기업", "BTG": "BTG 공공기관"}
+
+# BTB 점수 구분 (가설, 100점)
+BTB_SECTIONS = {"S": "수요 신호", "F": "서비스 적합성", "U": "시급성", "A": "접근 가능성"}
+# BTG 적합도 구분 (가설, 100점)
+BTG_SECTIONS = {"T": "과업 적합성", "O": "운영 역량", "P": "수익성 검토", "R": "준비 가능성"}
+
+QUAL_STATUS = {"MET": "확인", "UNKNOWN": "미확인", "UNMET": "미충족"}
+
+BID_STATUS = {
+    "NEW": "신규 공고",
+    "REVIEWING": "참여 검토",
+    "GO": "참여 확정",
+    "NO_GO": "검토 보류",
+    "SUBMITTED": "제안 제출(기록)",
+    "WON": "낙찰(가상)",
+    "LOST": "미선정",
+    "WATCH": "차기 공고 확인 예정",
+}
+
+BID_CATEGORIES = ["외국인 초청", "국제교류", "생활정착", "출입국 지원", "문화체험", "성과교류회"]
+
+# 공공 과업 → 실제 수행 항목 (과업 큐레이션 매핑 대상)
+BTG_TASK_ITEMS = {
+    "IMM": "출입국·체류 행정 지원",
+    "HOU": "숙소·주거 지원",
+    "SET": "생활정착 지원 (계좌·통신·의료)",
+    "HOT": "다국어 상담·긴급 지원",
+    "CUL": "문화체험 프로그램 운영",
+    "EXC": "성과교류회·행사 운영",
+    "EDU": "한국어·적응 교육",
+    "RPT": "결과보고·증빙 관리",
 }
 
 BO_STATUS = {
@@ -76,6 +120,8 @@ DOC_TYPES = {
     "EMAIL": "영업 메일",
     "HANDOVER": "운영 인수인계서",
     "UPSELL_PROPOSAL": "추가 영업 제안서",
+    "BID_PROPOSAL": "BTG 제안 지원 초안",
+    "BID_REPORT": "BTG 결과보고 초안",
 }
 
 EMAIL_TYPES = {

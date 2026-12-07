@@ -15,11 +15,13 @@ bp = Blueprint("care", __name__, url_prefix="/care")
 def index():
     rows = q("SELECT ct.*, c.name AS client_name, c.industry, uo.name AS ops_name FROM contract ct "
              "JOIN client c ON c.id = ct.client_id LEFT JOIN user uo ON uo.id = ct.ops_owner_id "
-             "WHERE ct.status IN ('ACTIVE','EXPIRING') AND ct.is_deleted = 0 ORDER BY c.name")
+             "WHERE ct.status IN ('ACTIVE','EXPIRING') AND ct.is_deleted = 0 AND ct.bid_id IS NULL ORDER BY c.name")
     for r in rows:
         r["kpi"] = care_svc.kpis(care_svc.contract_cases(r["id"]))
         r["anom"] = q1("SELECT COUNT(*) AS n, SUM(CASE WHEN severity = 'HIGH' THEN 1 ELSE 0 END) AS h FROM anomaly "
                        "WHERE contract_id = ? AND status = 'OPEN'", (r["id"],))
+    for r in rows:
+        r["progress"] = care_svc.contract_progress(r)
     last = q1("SELECT * FROM sync_log WHERE kind = 'ESRM_SYNC' ORDER BY id DESC LIMIT 1")
     return render_template("pages/care_list.html", rows=rows, last=last)
 
@@ -47,8 +49,13 @@ def anomalies():
 @roles_required(*EDIT_ROLES)
 def sync():
     ctid = request.form.get("contract_id")
-    msg = jobs.esrm_sync(session["uid"], int(ctid) if ctid else None)
-    flash(f"ESRM 동기화 완료 — {msg}", "success")
+    try:
+        msg = jobs.esrm_sync(session["uid"], int(ctid) if ctid else None,
+                             simulate_fail=request.form.get("simulate_fail") == "1")
+    except jobs.SyncFailed as e:
+        flash(str(e), "danger")
+        return redirect(back(url_for("care.index")))
+    flash(f"ESRM 모의 동기화 완료 — {msg}", "success")
     return redirect(back(url_for("care.index")))
 
 
@@ -62,6 +69,8 @@ def client(cid):
         return redirect(url_for("clients.detail", cid=cid))
     ctid = request.args.get("contract_id", type=int) or contracts[0]["id"]
     ct = next((x for x in contracts if x["id"] == ctid), contracts[0])
+    if ct.get("bid_id"):
+        return redirect(url_for("btg.contract", ctid=ct["id"]))
     cases = care_svc.contract_cases(ct["id"])
     kpi = care_svc.kpis(cases)
     from datetime import timedelta
@@ -79,7 +88,8 @@ def client(cid):
     opps = q("SELECT * FROM opportunity WHERE contract_id = ? AND status IN ('OPEN','IN_PROGRESS')", (ct["id"],))
     return render_template("pages/care_client.html", c=c, ct=ct, contracts=contracts, kpi=kpi, kpi30=kpi30, usage=usage,
                            anoms=anoms, cases=shown, st=st, keys=keys, trend=trend, mm=mm, um=user_map(), opps=opps,
-                           rules=ANOMALY_RULES)
+                           rules=ANOMALY_RULES, progress=care_svc.contract_progress(ct),
+                           last=q1("SELECT * FROM sync_log WHERE kind = 'ESRM_SYNC' ORDER BY id DESC LIMIT 1"))
 
 
 @bp.route("/anomalies/<int:aid>/resolve", methods=["POST"])

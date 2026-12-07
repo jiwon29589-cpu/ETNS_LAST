@@ -3,7 +3,7 @@ import json
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
-from ..auth import EDIT_ROLES, LEAD_ROLES, OPS_ROLES, SALES_ROLES, has_role, roles_required
+from ..auth import EDIT_ROLES, LEAD_ROLES, OPS_ROLES, SALES_ROLES, has_role, require_client_write, roles_required
 from ..constants import CONTRACT_STATUS
 from ..db import audit, commit, ex, insert, jdump, now_str, q, q1, today, update
 from ..services import care as care_svc
@@ -70,6 +70,7 @@ def detail(ctid):
 @roles_required(*SALES_ROLES)
 def edit(ctid):
     ct = get_or_404("contract", ctid)
+    require_client_write(ct["client_id"])
     fm = request.form
     data = {"title": fm.get("title") or ct["title"], "start_date": fm.get("start_date") or ct["start_date"],
             "end_date": fm.get("end_date") or ct["end_date"], "amount": to_int(fm.get("amount"), ct["amount"]),
@@ -98,7 +99,8 @@ def edit(ctid):
 @bp.route("/contracts/<int:ctid>/scope", methods=["POST"])
 @roles_required(*SALES_ROLES)
 def scope(ctid):
-    get_or_404("contract", ctid)
+    ct = get_or_404("contract", ctid)
+    require_client_write(ct["client_id"])
     fm = request.form
     ids = fm.getlist("scope_id")
     before = {s["id"]: s for s in q("SELECT * FROM contract_scope WHERE contract_id = ?", (ctid,))}
@@ -139,6 +141,7 @@ def scope(ctid):
 @roles_required(*SALES_ROLES)
 def status(ctid):
     ct = get_or_404("contract", ctid)
+    require_client_write(ct["client_id"])
     action = request.form.get("action")
     if action == "activate":
         if ct["status"] != "DRAFT":

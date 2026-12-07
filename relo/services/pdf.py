@@ -37,7 +37,13 @@ def _font():
             pdfmetrics.registerFont(TTFont("KRB", bold if os.path.exists(bold) else reg))
             _FONT = ("KR", "KRB")
             return _FONT
-    _FONT = ("Helvetica", "Helvetica-Bold")
+    # 시스템 한글 폰트가 없는 서버(예: Vercel)에서는 reportlab 내장 CID 한글 폰트를 사용
+    try:
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+        _FONT = ("HYGothic-Medium", "HYGothic-Medium")
+    except Exception:
+        _FONT = ("Helvetica", "Helvetica-Bold")
     return _FONT
 
 

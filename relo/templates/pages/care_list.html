@@ -3,21 +3,25 @@
 {% block title %}고객사 케어{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
-  <div><h1 class="page-title">고객사 사후 케어</h1><div class="page-sub">ESRM 서비스 요청·처리 현황을 동기화해 고객사별 완료율·처리 시간·만족도와 특이사항을 관리합니다.{% if last %}<br>최근 동기화: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
+  <div><h1 class="page-title">Contract &amp; Care · 고객사 사후 케어</h1><div class="page-sub">ESRM 승인 집계(모의)를 갱신해 고객사별 완료율·범위 외 요청·계약 진행 상태와 특이사항을 관리합니다.</div></div>
   <div class="d-flex gap-2">
     <a class="btn btn-sm btn-outline-warning" href="/care/anomalies"><i class="bi bi-exclamation-octagon"></i> 특이사항 전체</a>
-    {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<form method="post" action="/care/sync">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-arrow-repeat"></i> ESRM 지금 동기화</button></form>{% endif %}
+    {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<form method="post" action="/care/sync" class="d-flex gap-2 align-items-center">{{ M.csrf() }}
+      <div class="form-check form-check-inline small mb-0" title="모의 ESRM 응답 실패를 재현합니다. 실패하면 기존 데이터는 그대로 보존됩니다.">
+        <input class="form-check-input" type="checkbox" name="simulate_fail" value="1" id="sf"><label class="form-check-label" for="sf">실패 재현</label></div>
+      <button class="btn btn-sm btn-navy"><i class="bi bi-arrow-repeat"></i> ESRM 모의 동기화</button></form>{% endif %}
   </div>
 </div>
-<div class="card"><div class="table-responsive"><table class="table table-hover"><thead><tr><th>고객사</th><th>계약</th><th>만료일</th><th>누적 요청</th><th>처리 중</th><th>완료율</th><th>평균 처리</th><th>만족도</th><th>범위 외</th><th>특이사항</th><th>운영 담당</th></tr></thead><tbody>
+{% include "pages/_esrm_status.html" %}
+<div class="card"><div class="table-responsive"><table class="table table-hover"><thead><tr><th>고객사</th><th>계약</th><th>계약 진행</th><th>누적 요청</th><th>처리 중</th><th>완료율</th><th>평균 처리</th><th>만족도</th><th>범위 외</th><th>특이사항</th><th>최종 갱신</th></tr></thead><tbody>
 {% for r in rows %}<tr>
   <td><a class="fw-semibold" href="/care/{{ r.client_id }}?contract_id={{ r.id }}">{{ r.client_name }}</a><div class="small-muted">{{ r.industry }}</div></td>
   <td><a href="/contracts/{{ r.id }}">{{ r.contract_code }}</a> {{ M.contract_badge(r.status) }}</td>
-  <td>{{ r.end_date }}</td><td>{{ r.kpi.total }}</td><td>{{ r.kpi.open }}</td>
+  <td style="min-width:130px"><div class="small">{{ r.progress.label }}</div><div class="score-bar"><div style="width: {{ r.progress.pct }}%"></div></div></td><td>{{ r.kpi.total }}</td><td>{{ r.kpi.open }}</td>
   <td class="{{ 'text-danger' if r.kpi.completion_rate < 85 }}">{{ r.kpi.completion_rate }}%</td><td>{{ r.kpi.avg_days }}일</td>
   <td class="{{ 'text-danger fw-bold' if r.kpi.csat and r.kpi.csat < 4 }}">{{ r.kpi.csat }}</td><td>{{ r.kpi.oos_ratio }}%</td>
   <td>{% if r.anom.n %}<span class="badge text-bg-{{ 'danger' if r.anom.h else 'warning' }}">{{ r.anom.n }}건</span>{% else %}-{% endif %}</td>
-  <td>{{ r.ops_name or '-' }}</td>
+  <td class="small">{{ r.esrm_pulled_at or '미갱신' }}<div class="small-muted">{{ r.ops_name or '-' }}</div></td>
 </tr>{% else %}<tr><td colspan="11" class="empty">진행 중인 계약이 없습니다.</td></tr>{% endfor %}
 </tbody></table></div></div>
 {% endblock %}

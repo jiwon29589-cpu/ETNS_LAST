@@ -3,7 +3,7 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 
 from ..auth import EDIT_ROLES, roles_required
 from ..constants import APPROVAL
-from ..db import audit, commit, jdump, jload, now_str, parse_date, q, q1, update
+from ..db import audit, commit, insert, jdump, jload, now_str, parse_date, q, q1, update
 from ..services import pdf as pdf_svc
 from ..services import report as report_svc
 from ._util import file_response, get_or_404, user_map
@@ -57,7 +57,38 @@ def view(rid):
     r["insight"] = jload(r["insight_json"])
     c = q1("SELECT * FROM client WHERE id = ?", (r["client_id"],))
     ct = q1("SELECT * FROM contract WHERE id = ?", (r["contract_id"],))
-    return render_template("pages/report.html", r=r, c=c, ct=ct, um=user_map(), approval=APPROVAL)
+    opps = q("SELECT * FROM opportunity WHERE contract_id = ? AND status IN ('OPEN','IN_PROGRESS') "
+             "ORDER BY expected_amount DESC", (r["contract_id"],))
+    return render_template("pages/report.html", r=r, c=c, ct=ct, um=user_map(), approval=APPROVAL, opps=opps)
+
+
+@bp.route("/<int:rid>/rebo", methods=["POST"])
+@roles_required(*EDIT_ROLES)
+def rebo(rid):
+    """Report & Growth: 리포트 근거(범위 외 요청·추가 영업 기회)로 기존 고객 후속 BO를 BO Radar에 재등록한다."""
+    from ..services import bo as bo_svc
+    r = get_or_404("report", rid)
+    k = jload(r["kpi_json"]).get("kpi", {})
+    c = q1("SELECT * FROM client WHERE id = ?", (r["client_id"],))
+    opps = q("SELECT * FROM opportunity WHERE contract_id = ? AND status IN ('OPEN','IN_PROGRESS') "
+             "ORDER BY expected_amount DESC", (r["contract_id"],))
+    picked = [o for o in opps if str(o["id"]) in request.form.getlist("opp_ids")] or opps[:1]
+    basis = (f"{r['period_start']}~{r['period_end']} 완료율 {k.get('completion_rate', '-')}%, "
+             f"범위 외 요청 {k.get('oos', 0)}건 ({k.get('oos_ratio', 0)}%)")
+    title = picked[0]["title"] if picked else "추가 서비스 검토"
+    note = f"{title} — 근거: {basis}"
+    insert("bo_signal", {"client_id": c["id"], "signal_type": "EXISTING_DEMAND", "title": f"[후속 BO] {title}",
+                         "background": "; ".join(o["rationale"] for o in picked) or basis,
+                         "expected_headcount": 0, "source_name": f"결과 리포트 #{rid}", "source_url": f"/reports/{rid}",
+                         "collected_at": now_str(), "verified_at": now_str()[:10], "verified_by": session["uid"]})
+    update("client", c["id"], {"rebo_at": now_str(), "rebo_note": note[:200], "bo_status": "REVIEWING",
+                               "updated_at": now_str()})
+    bo_svc.add_history(c["id"], "REBO", f"리포트 기반 후속 BO 재등록: {note[:80]}")
+    bo_svc.rescore_client(c["id"])
+    audit("REBO", "client", c["id"], {"report": rid, "opps": [o["id"] for o in picked]})
+    commit()
+    flash("BO Radar의 '기존 고객 후속 BO'에 재등록했습니다. 고객사 발송은 담당자 검토 후 진행하세요.", "success")
+    return redirect(url_for("bo.detail", cid=c["id"]))
 
 
 @bp.route("/<int:rid>/insights", methods=["POST"])

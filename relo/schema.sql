@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS client (
     score_detail TEXT,
     past_customer INTEGER DEFAULT 0,       -- 0 없음 / 1 휴면
     merged_into_id INTEGER REFERENCES client(id),
+    segment TEXT DEFAULT 'BTB',            -- BTB 민간기업 / BTG 공공기관
+    rebo_at TEXT,                          -- 기존 고객 후속 BO 재등록 시각 (처리 후 NULL)
+    rebo_note TEXT,
     memo TEXT,
     is_deleted INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime')),
@@ -83,6 +86,8 @@ CREATE TABLE IF NOT EXISTS bo_signal (
     source_name TEXT,
     source_url TEXT,
     collected_at TEXT,
+    verified_at TEXT,                     -- 담당자 출처 확인일 (NULL = 미확인)
+    verified_by INTEGER,
     raw_json TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_signal_client ON bo_signal(client_id);
@@ -267,6 +272,8 @@ CREATE TABLE IF NOT EXISTS contract (
     status TEXT DEFAULT 'DRAFT',          -- DRAFT / ACTIVE / EXPIRING / EXPIRED / TERMINATED / RENEWED
     renewed_from_id INTEGER,
     esrm_synced_at TEXT,
+    esrm_pulled_at TEXT,                  -- ESRM 집계 최종 갱신(성공) 시각
+    bid_id INTEGER,                       -- BTG: 원천 입찰 공고
     is_deleted INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime')),
     updated_at TEXT DEFAULT (datetime('now','localtime'))
@@ -411,6 +418,54 @@ CREATE TABLE IF NOT EXISTS notification (
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_noti_user ON notification(user_id, is_read);
+
+-- BTG: 공공기관 입찰 공고 (가상 나라장터 등 승인된 공고 데이터)
+CREATE TABLE IF NOT EXISTS bid_notice (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    notice_no TEXT UNIQUE,
+    client_id INTEGER REFERENCES client(id),   -- 발주 기관 (segment = BTG)
+    title TEXT,
+    category TEXT,                             -- 외국인 초청 / 국제교류 / 생활정착 / 출입국 지원 / 문화체험 / 성과교류회
+    budget INTEGER DEFAULT 0,
+    period_months INTEGER DEFAULT 12,
+    headcount INTEGER DEFAULT 0,
+    deadline TEXT,
+    notice_url TEXT,
+    source_name TEXT,
+    collected_at TEXT,
+    verified_at TEXT,
+    quals_json TEXT,                           -- [{name, status: MET/UNKNOWN/UNMET, note}]
+    tasks_json TEXT,                           -- [{req, item, method}] 과업 요구사항 ↔ 수행 항목 대응표
+    score REAL DEFAULT 0,
+    grade TEXT,
+    score_detail TEXT,
+    status TEXT DEFAULT 'NEW',                 -- NEW / REVIEWING / GO / NO_GO / SUBMITTED / WON / LOST / WATCH
+    decision_note TEXT,
+    decided_by INTEGER,
+    decided_at TEXT,
+    owner_id INTEGER REFERENCES user(id),
+    proposal_json TEXT,
+    contract_id INTEGER,
+    parent_id INTEGER,                         -- 차기 공고 후보: 원 사업
+    watch_date TEXT,                           -- 차기 공고 확인 예정일
+    is_deleted INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now','localtime')),
+    updated_at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+-- BTG: 계약별 산출물·검수
+CREATE TABLE IF NOT EXISTS deliverable (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_id INTEGER REFERENCES contract(id),
+    seq INTEGER,
+    name TEXT,
+    task_item TEXT,
+    due_date TEXT,
+    status TEXT DEFAULT 'PLANNED',             -- PLANNED / DONE
+    done_at TEXT,
+    inspected INTEGER DEFAULT 0,
+    evidence TEXT
+);
 
 CREATE TABLE IF NOT EXISTS job_state (
     job TEXT PRIMARY KEY,

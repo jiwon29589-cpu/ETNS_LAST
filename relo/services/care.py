@@ -236,3 +236,16 @@ def module_monthly(contract_ids, months=12, end=None):
         if r["ym"] in keys:
             data[r["module_code"]][keys.index(r["ym"])] = r["n"]
     return keys, dict(data)
+
+
+def contract_progress(ct):
+    """계약 기간 경과율 (계약 진행 상태)."""
+    s, e = parse_date(ct["start_date"]), parse_date(ct["end_date"])
+    if not s or not e:
+        return {"pct": 0, "label": "-", "days_left": None}
+    t = today()
+    total = max((e - s).days, 1)
+    pct = round(min(max((t - s).days / total, 0), 1) * 100, 1)
+    left = (e - t).days
+    label = "시작 전" if t < s else ("종료" if t > e else f"진행 {pct:g}% · 만료 D-{left}")
+    return {"pct": pct, "label": label, "days_left": left}

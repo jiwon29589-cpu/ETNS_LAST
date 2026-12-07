@@ -37,30 +37,61 @@ def collect_bo(user_id=None, count=None):
     return msg
 
 
-def esrm_sync(user_id=None, contract_id=None):
+class SyncFailed(Exception):
+    pass
+
+
+def esrm_sync(user_id=None, contract_id=None, simulate_fail=False):
+    """ESRM 집계 모의 동기화. 실패 시 이번 동기화분을 모두 되돌리고 기존 데이터를 보존한다.
+    중복 전송 방지 키: case_id (이미 있는 케이스는 건너뜀)."""
+    from ..db import get_db
     adapter = esrm.get_adapter(current_app.config.get("ESRM_ADAPTER", "mock"))
     t = today()
-    sql = "SELECT * FROM contract WHERE status IN ('ACTIVE','EXPIRING') AND is_deleted = 0"
-    cts = q(sql + " AND id = ?", (contract_id,)) if contract_id else q(sql)
+    sql = ("SELECT ct.*, c.client_code FROM contract ct JOIN client c ON c.id = ct.client_id "
+           "WHERE ct.status IN ('ACTIVE','EXPIRING') AND ct.is_deleted = 0 AND ct.bid_id IS NULL")
+    cts = q(sql + " AND ct.id = ?", (contract_id,)) if contract_id else q(sql)
     new_n = upd_n = 0
-    for ct in cts:
-        scopes = q("SELECT * FROM contract_scope WHERE contract_id = ?", (ct["id"],))
-        last = qv("SELECT MAX(requested_at) FROM esrm_case WHERE contract_id = ?", (ct["id"],), None)
-        since = (parse_date(last) + timedelta(days=1)) if last else max(parse_date(ct["start_date"]), t - timedelta(days=30))
-        seq = qv("SELECT COUNT(*) FROM esrm_case WHERE contract_id = ?", (ct["id"],)) + 1
-        open_cases = q("SELECT * FROM esrm_case WHERE contract_id = ? AND status IN ('OPEN','IN_PROGRESS')", (ct["id"],))
-        new, updated = adapter.fetch_cases(ct, scopes, since, t, seq, open_cases)
-        for c in new:
-            if not q1("SELECT id FROM esrm_case WHERE case_id = ?", (c["case_id"],)):
-                insert("esrm_case", c)
-                new_n += 1
-        for c, old in zip(updated, open_cases):
-            if c["status"] != old["status"]:
-                update("esrm_case", old["id"], {"status": c["status"], "completed_at": c["completed_at"],
-                                                "csat": c["csat"]})
-                upd_n += 1
+    try:
+        for i, ct in enumerate(cts):
+            if simulate_fail and i == len(cts) // 2:
+                adapter.health_check(simulate_fail=True)   # 중간에 실패 → 앞선 반영분도 롤백
+            if ct["client_code"] == "CL-DEMO-A":
+                mods = [r["module_code"] for r in q("SELECT module_code FROM contract_scope WHERE contract_id = ? "
+                                                    "AND in_scope = 1", (ct["id"],))]
+                new = esrm.demo_a_cases(ct, t, mods)
+                updated, open_cases = [], []
+            else:
+                scopes = q("SELECT * FROM contract_scope WHERE contract_id = ?", (ct["id"],))
+                last = qv("SELECT MAX(requested_at) FROM esrm_case WHERE contract_id = ?", (ct["id"],), None)
+                since = ((parse_date(last) + timedelta(days=1)) if last
+                         else max(parse_date(ct["start_date"]), t - timedelta(days=30)))
+                seq = qv("SELECT COUNT(*) FROM esrm_case WHERE contract_id = ?", (ct["id"],)) + 1
+                open_cases = q("SELECT * FROM esrm_case WHERE contract_id = ? AND status IN ('OPEN','IN_PROGRESS')",
+                               (ct["id"],))
+                new, updated = adapter.fetch_cases(ct, scopes, since, t, seq, open_cases)
+            for c in new:
+                if not q1("SELECT id FROM esrm_case WHERE case_id = ?", (c["case_id"],)):
+                    insert("esrm_case", c)
+                    new_n += 1
+            for c, old in zip(updated, open_cases):
+                if c["status"] != old["status"]:
+                    update("esrm_case", old["id"], {"status": c["status"], "completed_at": c["completed_at"],
+                                                    "csat": c["csat"]})
+                    upd_n += 1
+            update("contract", ct["id"], {"esrm_pulled_at": now_str()})
+        if simulate_fail and not cts:
+            adapter.health_check(simulate_fail=True)
+    except esrm.ESRMUnavailable as e:
+        get_db().rollback()
+        msg = f"동기화 실패 — {e}. 이번 동기화분은 반영하지 않았고 기존 데이터를 그대로 유지했습니다. 잠시 후 다시 시도하세요."
+        log("ESRM_SYNC", "ERROR", 0, msg, user_id=user_id)
+        audit("ESRM_SYNC_FAIL", "contract", contract_id, msg, user_id)
+        commit()
+        raise SyncFailed(msg) from e
     anomalies = care.detect_anomalies(contract_id)
-    msg = f"계약 {len(cts)}건 동기화 · 신규 케이스 {new_n}건 · 상태 갱신 {upd_n}건 · 특이사항 {anomalies}건 감지"
+    opps = opportunity.scan(contract_id)
+    msg = (f"계약 {len(cts)}건 동기화 · 신규 케이스 {new_n}건 · 상태 갱신 {upd_n}건 · 특이사항 {anomalies}건 · "
+           f"추가 영업 기회 {opps}건")
     log("ESRM_SYNC", "OK", new_n + upd_n, msg, user_id=user_id)
     commit()
     return msg
@@ -165,6 +196,8 @@ def run_job(job, user_id=None):
     _desc, fn, _kind = JOBS[job]
     try:
         res = fn(user_id=user_id)
+    except SyncFailed as e:
+        res = str(e)
     except Exception as e:  # noqa: BLE001
         current_app.logger.error("job %s failed: %s", job, traceback.format_exc())
         res = f"오류: {e}"

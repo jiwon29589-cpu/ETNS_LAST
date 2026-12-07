@@ -6,3 +6,6 @@ backups/
 .env
 venv/
 .venv/
+
+.vercel
+.env*

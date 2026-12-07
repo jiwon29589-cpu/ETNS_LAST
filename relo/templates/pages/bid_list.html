@@ -1,0 +1,64 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}BO Radar · BTG{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-2 flex-wrap gap-2">
+  <div><h1 class="page-title">BO Radar <span class="fs-6 text-muted">공공기관 입찰 기회</span></h1>
+    <div class="page-sub">승인된 공고 데이터(현재 가상 공고)에서 외국인 초청·국제교류·생활정착·출입국 지원·문화체험·성과교류회 수요를 탐색합니다.
+      적합도(가설: 과업 적합성 40 + 운영 역량 25 + 수익성 검토 20 + 준비 가능성 15)와 별도로 필수 자격 충족 여부를 경고합니다. 자동 입찰·가격 제출·낙찰 예측은 하지 않습니다.
+      {% if last %}<br>최근 수집: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
+  <div class="d-flex gap-2">
+    {% if has_role('ADMIN','SALES_LEAD','SALES') %}<form method="post" action="/btg/collect">{{ M.csrf() }}<button class="btn btn-sm btn-navy"><i class="bi bi-cloud-download"></i> 가상 공고 수집</button></form>{% endif %}
+  </div>
+</div>
+{% include "pages/_bo_tabs.html" %}
+<div class="row g-3 mb-3">
+  <div class="col"><div class="card kpi"><div class="label">검토 대상 공고</div><div class="value">{{ stats.total }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">참여 검토 중</div><div class="value">{{ stats.reviewing }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">참여 확정·제출</div><div class="value">{{ stats.go }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">낙찰(가상)·수행</div><div class="value">{{ stats.won }}</div></div></div>
+  <div class="col"><div class="card kpi"><div class="label">차기 공고 확인 예정</div><div class="value">{{ stats.watch }}</div></div></div>
+</div>
+<div class="card mb-3"><div class="card-body py-2">
+  <form class="row g-2 align-items-end"><input type="hidden" name="seg" value="BTG">
+    <div class="col-md-3"><label class="form-label">사업명·기관·공고번호</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
+    <div class="col-md-2"><label class="form-label">분야</label><select class="form-select form-select-sm" name="category"><option value="">전체</option>{% for x in C.BID_CATEGORIES %}<option {{ 'selected' if f.category == x }}>{{ x }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status"><option value="">진행 중</option><option value="ALL" {{ 'selected' if f.status == 'ALL' }}>전체</option>{% for k, v in C.BID_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">자격</label><select class="form-select form-select-sm" name="qual"><option value="">전체</option><option value="warn" {{ 'selected' if f.qual == 'warn' }}>미충족·미확인 있음</option></select></div>
+    <div class="col-md-2"><label class="form-label">정렬</label><select class="form-select form-select-sm" name="sort"><option value="">적합도</option><option value="deadline" {{ 'selected' if f.sort == 'deadline' }}>마감 임박</option><option value="recent" {{ 'selected' if f.sort == 'recent' }}>최근 수집</option></select></div>
+    <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">검색</button></div>
+  </form>
+</div></div>
+<div class="row g-3">
+{% for r in rows %}
+  <div class="col-xl-6">
+    <a class="card bid-card h-100 text-reset" href="/btg/{{ r.id }}">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div><span class="badge text-bg-light border">{{ r.category or '-' }}</span> <span class="badge bid-st bid-{{ r.status }}">{{ C.BID_STATUS.get(r.status, r.status) }}</span>
+            <div class="fw-semibold mt-1">{{ r.title }}</div>
+            <div class="small-muted">{{ r.agency }} · {{ r.notice_no }} · {{ r.source_name }}</div></div>
+          <div class="text-end" style="min-width:86px">{{ M.grade(r.grade) }} <strong class="fs-5">{{ r.score }}</strong><div class="small-muted">적합도</div></div>
+        </div>
+        <div class="d-flex flex-wrap gap-3 small mt-2">
+          <span><i class="bi bi-cash-coin"></i> {{ r.budget|eok }}</span>
+          <span><i class="bi bi-calendar-range"></i> {{ r.period_months }}개월</span>
+          <span><i class="bi bi-people"></i> {{ r.headcount }}명</span>
+          <span class="{{ 'text-danger fw-semibold' if r.dday is not none and 0 <= r.dday <= 3 }}"><i class="bi bi-alarm"></i>
+            {% if r.status == 'WATCH' %}확인 예정 {{ r.watch_date or '-' }}{% elif r.dday is none %}마감 미정{% elif r.dday < 0 %}마감됨{% else %}마감 D-{{ r.dday }} ({{ r.deadline }}){% endif %}</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-2 small">
+          {% if r.qs.UNMET %}<span class="badge text-bg-danger">자격 미충족 {{ r.qs.UNMET }}</span>{% endif %}
+          {% if r.qs.UNKNOWN %}<span class="badge text-bg-warning">자격 미확인 {{ r.qs.UNKNOWN }}</span>{% endif %}
+          {% if not r.qs.UNMET and not r.qs.UNKNOWN %}<span class="badge text-bg-success">필수 자격 확인</span>{% endif %}
+          {% if r.unmapped %}<span class="badge text-bg-warning">미매핑 과업 {{ r.unmapped }}</span>{% endif %}
+          {% if not r.verified_at %}<span class="badge text-bg-light border">공고 원문 미확인</span>{% endif %}
+          <span class="small-muted ms-auto">담당 {{ r.owner_name or '미배정' }}</span>
+        </div>
+      </div>
+    </a>
+  </div>
+{% else %}<div class="col-12"><div class="card"><div class="empty">조건에 맞는 공고가 없습니다. '가상 공고 수집'으로 검토 목록을 채울 수 있습니다.</div></div></div>{% endfor %}
+</div>
+{{ M.pager(pg) }}
+{% endblock %}

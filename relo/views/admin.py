@@ -8,7 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from ..auth import LEAD_ROLES, roles_required
 from ..constants import ROLES
-from ..db import audit, cfg, commit, ex, get_db, insert, now_str, q, q1, update
+from ..db import audit, cfg, commit, ex, get_db, insert, is_pg, now_str, q, q1, update
 from ..services import bo as bo_svc
 from ..services.jobs import JOBS, run_job
 from ._util import back, paginate, to_int
@@ -105,7 +105,10 @@ def rules():
                 changed[r["key"]] = v.strip()
         if changed:
             audit("UPDATE", "rule_config", None, changed)
-            n = bo_svc.rescore_all() if any(k.startswith(("w_", "grade_")) for k in changed) else 0
+            n = bo_svc.rescore_all() if any(k.startswith(("w_", "grade_", "verify_")) for k in changed) else 0
+            if any(k.startswith(("g_", "grade_")) for k in changed):
+                from ..services import btg as btg_svc
+                n += btg_svc.rescore_all()
             commit()
             flash("규칙 값을 저장했습니다." + (f" BO 점수 {n}건을 다시 계산했습니다." if n else ""), "success")
         else:
@@ -221,6 +224,9 @@ def trash():
 @bp.route("/backup", methods=["POST"])
 @roles_required("ADMIN")
 def backup():
+    if is_pg():
+        flash("Supabase(PostgreSQL)를 사용 중입니다. 백업은 Supabase 대시보드의 Database > Backups에서 관리합니다.", "info")
+        return redirect(back(url_for("admin.jobs")))
     name = f"relo_{datetime.now():%Y%m%d_%H%M%S}.db"
     path = os.path.join(current_app.config["BACKUP_DIR"], name)
     dst = sqlite3.connect(path)

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
   <div>
-    <div class="small-muted"><a href="/bo/">BO 발굴</a> / {{ c.client_code }}</div>
+    <div class="small-muted"><a href="/bo/">BO Radar</a> / {{ c.client_code }}</div>
     <h1 class="page-title">{{ M.grade(c.bo_grade) }} {{ c.name }}</h1>
     <div class="page-sub">{{ c.industry }} · {{ c.size }} · {{ C.DIRECTIONS.get(c.direction) }} {% if c.origin_country %}· 본사 {{ c.origin_country }}{% endif %} · {{ M.bo_badge(c.bo_status) }} · {{ C.CLIENT_STATUS.get(c.status) }}</div>
   </div>
@@ -15,6 +15,10 @@
     {% endif %}
   </div>
 </div>
+{% if c.rebo_at %}
+<div class="alert alert-warning py-2 d-flex justify-content-between align-items-center"><span><i class="bi bi-arrow-return-right"></i> 기존 고객 후속 BO ({{ c.rebo_at }}): {{ c.rebo_note }}</span>
+  {% if can_edit_client(c) %}<form method="post" action="/bo/{{ c.id }}/rebo-done">{{ M.csrf() }}<button class="btn btn-sm btn-outline-dark">검토 완료</button></form>{% endif %}</div>
+{% endif %}
 {% if dups %}
 <div class="alert alert-warning py-2"><i class="bi bi-intersect"></i> 중복 후보:
   {% for d in dups %}<a href="/bo/{{ d.other.id }}">{{ d.other.name }}</a> ({{ d.reason }}){{ ', ' if not loop.last }}{% endfor %} — <a href="/bo/duplicates">중복 관리에서 처리</a></div>
@@ -22,15 +26,16 @@
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="card mb-3">
-      <div class="card-header d-flex justify-content-between"><span>BO 점수 산정 내역</span><span class="fs-5">{{ c.bo_score }}<span class="small-muted">/100 · 우선순위 {{ c.bo_priority }}</span></span></div>
+      <div class="card-header d-flex justify-content-between"><span>후보 점수 산정 근거 <span class="small-muted">(가설 산식)</span></span><span class="fs-5">{{ c.bo_score }}<span class="small-muted">/100 · 우선순위 {{ c.bo_priority }}</span></span></div>
       <div class="card-body">
         <div class="row text-center mb-3">
-          {% set names = {'A':'서비스 적합성','B':'수요 가능성','C':'영업 시급성'} %}
-          {% for k in ['A','B','C'] %}<div class="col"><div class="small-muted">{{ names[k] }}</div><div class="fw-bold fs-5">{{ sd.sections.get(k, 0) }}<span class="small-muted">/{{ sd.weights.get(k, '') if sd.weights else '' }}</span></div></div>{% endfor %}
+          {% set names = C.BTB_SECTIONS %}
+          {% for k in ['S','F','U','A'] %}<div class="col"><div class="small-muted">{{ names[k] }}</div><div class="fw-bold fs-5">{{ sd.sections.get(k, 0) }}<span class="small-muted">/{{ sd.weights.get(k, '') if sd.weights else '' }}</span></div></div>{% endfor %}
         </div>
         <table class="table table-sm"><thead><tr><th>구분</th><th>항목</th><th>값</th><th class="text-end">점수</th></tr></thead><tbody>
-        {% for it in sd['items'] %}<tr><td>{{ names[it.group] }}</td><td>{{ it.label }}</td><td>{{ it.value }}</td><td class="text-end">{{ it.score }}/{{ it.max }}</td></tr>{% endfor %}
+        {% for it in sd['items'] %}<tr><td>{{ names.get(it.group, it.group) }}</td><td>{{ it.label }}</td><td>{% if it.unverified %}<span class="badge text-bg-light border">미확인</span> {% endif %}{{ it.value }}</td><td class="text-end">{{ it.score }}/{{ it.max }}</td></tr>{% endfor %}
         </tbody></table>
+        {% if sd.unverified %}<div class="alert alert-warning py-1 px-2 small mt-2 mb-0"><i class="bi bi-question-circle"></i> 정보 부족으로 미확인 상태인 항목: {{ sd.unverified|join(', ') }} — 담당자 확인 후 갱신하세요.</div>{% endif %}
         <div class="mt-2"><strong class="small">추천 사유</strong><ul class="small mb-0">{% for r in sd.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>
       </div>
     </div>
@@ -66,7 +71,13 @@
           <div class="d-flex justify-content-between"><span class="badge text-bg-primary">{{ C.SIGNAL_TYPES.get(s.signal_type) }}</span><span class="small-muted">{{ s.collected_at }} · {{ s.source_name }}</span></div>
           <div class="fw-semibold mt-1">{{ s.title }}</div>
           <div class="small">{{ s.background }}</div>
-          <div class="small-muted mt-1">예상 지원 인원 {{ s.expected_headcount }}명 · 예정 {{ s.expected_date or '미정' }} {% if s.source_url %}· <a href="{{ s.source_url }}" target="_blank" rel="noopener">출처</a>{% endif %}</div>
+          <div class="small-muted mt-1">예상 지원 인원 {{ s.expected_headcount or '미확인' }}{{ '명' if s.expected_headcount }} · 예정 {{ s.expected_date or '미확인' }} {% if s.source_url %}· <a href="{{ s.source_url }}" target="_blank" rel="noopener">출처</a>{% endif %}</div>
+          <div class="small mt-1"><i class="bi bi-signpost-split"></i> 추천 접근: {{ s.approach[0] }} {% for m in s.approach[1] %}<span class="mod-chip">{{ m }}</span>{% endfor %}</div>
+          <div class="d-flex justify-content-between align-items-center mt-1 small">
+            {% if s.verified %}<span class="text-success"><i class="bi bi-patch-check-fill"></i> 출처 확인 {{ s.verified_at }}</span>
+            {% else %}<span class="text-warning-emphasis"><i class="bi bi-question-circle"></i> 출처 미확인{% if s.verified_at %} (확인일 {{ s.verified_at }} 경과){% endif %}</span>{% endif %}
+            {% if has_role('ADMIN','SALES_LEAD','SALES') and can_edit_client(c) %}<form method="post" action="/bo/signals/{{ s.id }}/verify">{{ M.csrf() }}<button class="btn btn-sm btn-outline-success py-0">출처 확인함</button></form>{% endif %}
+          </div>
         </div>
       {% endfor %}
       </div>

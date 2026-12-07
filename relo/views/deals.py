@@ -3,7 +3,7 @@ import json
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from ..auth import LEAD_ROLES, SALES_ROLES, has_role, require_client_edit, roles_required
+from ..auth import LEAD_ROLES, SALES_ROLES, has_role, require_client_edit, require_client_write, roles_required
 from ..constants import ACTIVITY_TYPES, DEAL_STAGES, EMAIL_TYPES, PACKAGES
 from ..db import audit, commit, insert, now_str, q, q1, today, update
 from ..services import curation as cur_svc
@@ -145,6 +145,7 @@ def delete(did):
 @roles_required(*SALES_ROLES)
 def activity(did):
     d = get_or_404("deal", did)
+    require_client_write(d["client_id"])
     fm = request.form
     if not fm.get("summary", "").strip():
         flash("활동 내용을 입력하세요.", "warning")
@@ -268,7 +269,8 @@ def quote_view(did, qid):
 @roles_required(*SALES_ROLES)
 def email_new(did):
     from ..services import docgen
-    get_or_404("deal", did)
+    d = get_or_404("deal", did)
+    require_client_write(d["client_id"])
     sub = request.form.get("sub_type")
     if sub not in EMAIL_TYPES:
         sub = "FIRST_CONTACT"
@@ -284,6 +286,7 @@ def email_new(did):
 def proposal_new(did):
     from ..services import docgen
     d = get_or_404("deal", did)
+    require_client_write(d["client_id"])
     doc_id = docgen.generate_proposal(did, session["uid"])
     if d["stage"] in ("LEAD", "CONTACT", "NEEDS"):
         workflow.change_stage(did, "PROPOSAL", session["uid"])

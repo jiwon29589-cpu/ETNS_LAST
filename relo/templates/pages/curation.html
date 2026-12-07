@@ -4,8 +4,8 @@
 {% block content %}
 <div class="small-muted"><a href="/clients/{{ c.id }}">{{ c.name }}</a> / 서비스 큐레이션</div>
 <div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
-  <div><h1 class="page-title">맞춤형 서비스 큐레이션 <span class="badge {{ 'text-bg-success' if cur.status == 'CONFIRMED' else 'text-bg-secondary' }} fs-6 align-middle">{{ '확정' if cur.status == 'CONFIRMED' else '초안' }}</span></h1>
-    <div class="page-sub">{{ cur.created_at }} 실행 · 규칙 기반 추천 (60점 이상 추천, 40~59점 선택 검토)</div></div>
+  <div><h1 class="page-title">Service Curator · 맞춤형 서비스 큐레이션 <span class="badge {{ 'text-bg-success' if cur.status == 'CONFIRMED' else 'text-bg-secondary' }} fs-6 align-middle">{{ '확정' if cur.status == 'CONFIRMED' else '초안' }}</span></h1>
+    <div class="page-sub">{{ cur.created_at }} 실행 · 규칙 기반 추천 (60점 이상 필수, 40~59점 선택, 그 외 보류) · 단가는 가상 가격표 기준이며 승인된 내부 가격표가 있을 때만 확정합니다</div></div>
   <div class="d-flex gap-2">
     <a class="btn btn-sm btn-outline-secondary" href="/clients/{{ c.id }}/profile"><i class="bi bi-pencil"></i> 프로필 수정</a>
     {% if has_role('ADMIN','SALES_LEAD','SALES') %}<form method="post" action="/clients/{{ c.id }}/curation/rerun">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> 재실행</button></form>{% endif %}
@@ -42,10 +42,23 @@
   <tr><td><input class="form-check-input" type="checkbox" name="selected" value="{{ i.module_code }}" {{ 'checked' if i.is_selected }} {{ 'disabled' if cur.status == 'CONFIRMED' }}></td>
     <td class="fw-semibold">{{ i.module_name }}<div class="small-muted">{{ i.description }}</div></td>
     <td><div class="d-flex align-items-center gap-2"><div class="score-bar flex-grow-1"><div style="width:{{ i.score }}%"></div></div><strong>{{ i.score }}</strong></div></td>
-    <td><span class="badge {{ {'RECOMMEND':'text-bg-success','CONSIDER':'text-bg-warning','EXCLUDE':'text-bg-light'}[i.level] }}">{{ {'RECOMMEND':'추천','CONSIDER':'선택 검토','EXCLUDE':'제외'}[i.level] }}</span></td>
+    <td><span class="badge {{ {'RECOMMEND':'text-bg-success','CONSIDER':'text-bg-warning','EXCLUDE':'text-bg-light'}[i.level] }}">{{ {'RECOMMEND':'필수','CONSIDER':'선택','EXCLUDE':'보류'}[i.level] }}</span></td>
     <td class="small">{{ i.rationale }}</td></tr>
   {% endfor %}
   </tbody></table>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100"><div class="card-header">추가 확인 질문 <span class="small-muted">— 상담 시 확인</span></div><ul class="list-group list-group-flush small">
+    {% for i in items if not i.is_cross_sell and i.level == 'CONSIDER' %}<li class="list-group-item">{{ i.module_name }} 필요 여부와 이용 예상 시점은?</li>{% endfor %}
+    <li class="list-group-item">입국·파견 예정 시기가 확정되었는가? (미확정 시 일정 가정으로 견적)</li>
+    <li class="list-group-item">가족 동반 비율(집계)과 자녀 학교 수요는? — 개인 식별 정보는 받지 않음</li>
+    <li class="list-group-item">현재 회사가 직접 지원하는 범위와 예산 구간은?</li>
+  </ul></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-header">제외 범위 · 가정</div><ul class="list-group list-group-flush small">
+    {% for i in items if not i.is_cross_sell and i.level == 'EXCLUDE' %}<li class="list-group-item"><span class="badge text-bg-light">보류</span> {{ i.module_name }} — {{ i.rationale or '현재 요구사항에 해당 없음' }}</li>{% endfor %}
+    <li class="list-group-item">계약 범위 밖 요청은 계약서의 추가 비용 조건을 적용 (계약 후 ESRM 범위 외 요청으로 집계)</li>
+    <li class="list-group-item">가격은 가상 가격표 기준 — 승인된 내부 가격표 확보 전까지 '미확정'</li>
+  </ul></div></div>
 </div>
 <div class="card mb-3"><div class="card-header">타 사업부 연계 서비스 추천</div><div class="card-body row g-3">
   {% for i in items if i.is_cross_sell %}

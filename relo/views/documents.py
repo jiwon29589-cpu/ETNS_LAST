@@ -3,7 +3,7 @@ from email.message import EmailMessage
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
-from ..auth import EDIT_ROLES, LEAD_ROLES, has_role, roles_required
+from ..auth import EDIT_ROLES, LEAD_ROLES, has_role, require_client_write, roles_required
 from ..constants import APPROVAL
 from ..db import audit, commit, insert, jdump, jload, now_str, q, q1, update
 from ..services import pdf as pdf_svc
@@ -57,8 +57,12 @@ def view(doc_id):
 @roles_required(*EDIT_ROLES)
 def save(doc_id):
     d = _doc(doc_id)
+    require_client_write(d["client_id"])
     if d["approval_status"] == "APPROVED":
         flash("승인된 문서는 수정할 수 없습니다. '새 버전으로 복사' 후 수정하세요.", "warning")
+        return redirect(url_for("documents.view", doc_id=doc_id))
+    if d["approval_status"] == "REVIEW_REQUESTED":
+        flash("검토 요청 중인 문서는 수정할 수 없습니다. 팀장의 승인·반려 후 수정하세요.", "warning")
         return redirect(url_for("documents.view", doc_id=doc_id))
     titles = request.form.getlist("sec_title")
     bodies = request.form.getlist("sec_body")
@@ -81,6 +85,7 @@ def save(doc_id):
 @roles_required(*EDIT_ROLES)
 def copy(doc_id):
     d = _doc(doc_id)
+    require_client_write(d["client_id"])
     from ..services.docgen import create_document
     new_id = create_document(d["doc_type"], d["sub_type"], d["client_id"], d["sections"], d["title"], session["uid"],
                              deal_id=d["deal_id"], contract_id=d["contract_id"], quote_id=d["quote_id"],
@@ -95,6 +100,7 @@ def copy(doc_id):
 @roles_required(*EDIT_ROLES)
 def delete(doc_id):
     d = _doc(doc_id)
+    require_client_write(d["client_id"])
     if d["approval_status"] == "APPROVED" and not has_role(*LEAD_ROLES):
         abort(403)
     update("document", doc_id, {"is_deleted": 1, "updated_at": now_str()})
@@ -108,6 +114,10 @@ def delete(doc_id):
 @roles_required(*EDIT_ROLES)
 def submit(doc_id):
     d = _doc(doc_id)
+    require_client_write(d["client_id"])
+    if d["doc_type"] in ("BID_PROPOSAL", "BID_REPORT"):
+        flash("BTG 초안은 시스템에서 제출하지 않습니다. 조달 시스템에서 담당자가 직접 제출하세요.", "warning")
+        return redirect(url_for("documents.view", doc_id=doc_id))
     if d["approval_status"] != "APPROVED":
         flash("승인된 문서만 제출 완료 처리할 수 있습니다.", "warning")
         return redirect(url_for("documents.view", doc_id=doc_id))
@@ -186,6 +196,7 @@ def _label(kind, row):
 @roles_required(*EDIT_ROLES)
 def request_review(kind, oid):
     table, row = _target(kind, oid)
+    require_client_write(row.get("client_id"))
     if row["approval_status"] == "APPROVED":
         flash("이미 승인된 항목입니다.", "info")
         return redirect(back(_link(kind, row)))
@@ -209,6 +220,9 @@ def decide(kind, oid):
     comment = request.form.get("comment", "").strip()
     if action not in ("approve", "reject"):
         abort(400)
+    if row.get("approval_status") != "REVIEW_REQUESTED":
+        flash("검토 요청된 건만 승인·반려할 수 있습니다.", "warning")
+        return redirect(back(_link(kind, row)))
     if action == "reject" and not comment:
         flash("반려 사유를 입력하세요.", "warning")
         return redirect(back(_link(kind, row)))

@@ -164,6 +164,10 @@ def create_contract_from_deal(deal_id, user_id=None):
         notify(ops["id"], "CONTRACT", f"[신규 계약] {client['name']} 계약 초안이 생성되었습니다. 인수인계를 확인하세요.",
                f"/contracts/{ctid}")
     audit("CREATE", "contract", ctid, {"from_deal": deal_id})
+    # AC-08: 수주 처리만으로 운영 인수인계서까지 자동 생성
+    from . import docgen
+    _doc_id, hid = docgen.generate_handover(ctid, user_id)
+    audit("GENERATE", "handover", hid, {"auto": True})
     return ctid
 
 

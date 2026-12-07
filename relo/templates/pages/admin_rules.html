@@ -4,7 +4,7 @@
 {% block content %}
 <h1 class="page-title mb-1">규칙 기반 알고리즘 설정</h1>
 <div class="page-sub mb-3">BO 점수 가중치, 큐레이션 기준, 견적 할인율, 기회 발굴 기준을 조정합니다. BO 점수 관련 값을 바꾸면 전체 BO 점수가 즉시 다시 계산됩니다.</div>
-{% set names = {'BO_SCORE':'BO 점수','CURATION':'서비스 큐레이션','QUOTE':'견적','OPPORTUNITY':'추가 영업·재계약'} %}
+{% set names = {'BO_SCORE':'BTB 후보 점수 (가설 35/30/20/15)','BTG_SCORE':'BTG 적합도 (가설 40/25/20/15)','CURATION':'서비스 큐레이션','QUOTE':'견적','OPPORTUNITY':'추가 영업·재계약'} %}
 <form method="post">{{ M.csrf() }}
 <div class="row g-3">
 {% for grp, rows in groups.items() %}

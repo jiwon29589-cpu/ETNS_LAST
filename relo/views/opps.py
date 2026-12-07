@@ -1,7 +1,7 @@
 """모듈 7. 추가 영업 및 재계약 기회."""
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from ..auth import SALES_ROLES, roles_required
+from ..auth import SALES_ROLES, require_client_write, roles_required
 from ..constants import OPP_STATUS, OPP_TYPES
 from ..db import audit, commit, now_str, q, q1, today, update
 from ..services import docgen, jobs, workflow
@@ -80,6 +80,7 @@ def detail(oid):
 @roles_required(*SALES_ROLES)
 def update_opp(oid):
     o = get_or_404("opportunity", oid)
+    require_client_write(o["client_id"])
     data = {"updated_at": now_str()}
     if request.form.get("status") in OPP_STATUS:
         data["status"] = request.form.get("status")
@@ -99,6 +100,7 @@ def update_opp(oid):
 def proposal(oid):
     """추가 제안서 생성: 영업 딜 + 견적 + 추가 제안서 문서를 한 번에 만든다."""
     o = get_or_404("opportunity", oid)
+    require_client_write(o["client_id"])
     ct = q1("SELECT * FROM contract WHERE id = ?", (o["contract_id"],)) if o["contract_id"] else None
     owner = o["owner_id"] or session["uid"]
     did = o["deal_id"]

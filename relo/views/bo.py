@@ -1,12 +1,13 @@
 """모듈 1. 잠재 고객사 BO 자동 발굴."""
 import csv
 import io
+from datetime import timedelta
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from ..auth import LEAD_ROLES, SALES_ROLES, has_role, require_client_edit, roles_required
 from ..constants import BO_STATUS, SIGNAL_TYPES
-from ..db import audit, commit, ex, insert, now_str, q, q1, qv, today, update
+from ..db import audit, commit, ex, insert, jload, now_str, q, q1, qv, today, update
 from ..services import bo as bo_svc
 from ..services import jobs, workflow
 from ._util import (back, csv_response, find_pii, get_or_404, industries, paginate, pii_headers,
@@ -19,14 +20,22 @@ TYPE_BY_LABEL = {v: k for k, v in SIGNAL_TYPES.items()}
 
 
 def _filters():
-    f = {k: request.args.get(k, "").strip() for k in ("q", "type", "industry", "grade", "status", "owner", "sort")}
+    f = {k: request.args.get(k, "").strip() for k in ("q", "type", "industry", "grade", "status", "owner", "sort",
+                                                       "scope", "verified")}
     sql = ("SELECT c.*, u.name AS owner_name, "
            "(SELECT COUNT(*) FROM bo_signal s WHERE s.client_id = c.id) AS signal_n, "
            "(SELECT MAX(collected_at) FROM bo_signal s WHERE s.client_id = c.id) AS last_signal, "
            "(SELECT signal_type FROM bo_signal s WHERE s.client_id = c.id ORDER BY collected_at DESC LIMIT 1) AS last_type, "
-           "(SELECT COUNT(*) FROM dup_candidate d WHERE d.status = 'PENDING' AND (d.client_a = c.id OR d.client_b = c.id)) AS dup_n "
-           "FROM client c LEFT JOIN user u ON u.id = c.owner_id WHERE c.is_deleted = 0 AND c.status = 'PROSPECT'")
+           "(SELECT COUNT(*) FROM dup_candidate d WHERE d.status = 'PENDING' AND (d.client_a = c.id OR d.client_b = c.id)) AS dup_n, "
+           "(SELECT MAX(verified_at) FROM bo_signal s WHERE s.client_id = c.id) AS last_verified "
+           "FROM client c LEFT JOIN user u ON u.id = c.owner_id WHERE c.is_deleted = 0 AND IFNULL(c.segment,'BTB') = 'BTB'")
     args = []
+    if f["scope"] == "rebo":
+        sql += " AND c.rebo_at IS NOT NULL"
+    else:
+        sql += " AND (c.status = 'PROSPECT' OR c.rebo_at IS NOT NULL)"
+    if f["verified"] == "no":
+        sql += " AND NOT EXISTS (SELECT 1 FROM bo_signal s WHERE s.client_id = c.id AND s.verified_at IS NOT NULL)"
     if f["q"]:
         sql += " AND (c.name LIKE ? OR c.client_code LIKE ?)"
         args += [f"%{f['q']}%", f"%{f['q']}%"]
@@ -42,8 +51,8 @@ def _filters():
     if f["status"]:
         sql += " AND c.bo_status = ?"
         args.append(f["status"])
-    else:
-        sql += " AND c.bo_status != 'DROPPED'"
+    elif f["scope"] != "rebo":
+        sql += " AND (c.bo_status != 'DROPPED' OR c.rebo_at IS NOT NULL)"
     if f["owner"] == "none":
         sql += " AND c.owner_id IS NULL"
     elif f["owner"]:
@@ -55,18 +64,59 @@ def _filters():
 
 @bp.route("/")
 def index():
+    if request.args.get("seg") == "BTG":
+        return _btg_index()
     sql, args, f = _filters()
     rows, pg = paginate(sql, args)
+    for r in rows:
+        r["unverified"] = jload(r["score_detail"], {}).get("unverified", [])
+        r["approach"] = bo_svc.approach(r["last_type"])
+    btb = "IFNULL(segment,'BTB') = 'BTB' AND is_deleted = 0"
     stats = {
-        "total": qv("SELECT COUNT(*) FROM client WHERE is_deleted = 0 AND status = 'PROSPECT' AND bo_status != 'DROPPED'"),
-        "a": qv("SELECT COUNT(*) FROM client WHERE is_deleted = 0 AND status = 'PROSPECT' AND bo_grade = 'A' AND bo_status != 'DROPPED'"),
-        "new": qv("SELECT COUNT(*) FROM client WHERE is_deleted = 0 AND status = 'PROSPECT' AND bo_status = 'NEW'"),
+        "total": qv(f"SELECT COUNT(*) FROM client WHERE {btb} AND status = 'PROSPECT' AND bo_status != 'DROPPED'"),
+        "a": qv(f"SELECT COUNT(*) FROM client WHERE {btb} AND status = 'PROSPECT' AND bo_grade = 'A' AND bo_status != 'DROPPED'"),
+        "new": qv(f"SELECT COUNT(*) FROM client WHERE {btb} AND status = 'PROSPECT' AND bo_status = 'NEW'"),
         "dup": qv("SELECT COUNT(*) FROM dup_candidate WHERE status = 'PENDING'"),
-        "week": qv("SELECT COUNT(*) FROM bo_signal WHERE collected_at >= date(?, '-7 day')", (str(today()),)),
+        "week": qv("SELECT COUNT(*) FROM bo_signal WHERE collected_at >= ?", (str(today() - timedelta(days=7)),)),
+        "rebo": qv(f"SELECT COUNT(*) FROM client WHERE {btb} AND rebo_at IS NOT NULL"),
+        "btg": qv("SELECT COUNT(*) FROM bid_notice WHERE is_deleted = 0 AND status IN ('NEW','REVIEWING','GO','WATCH')"),
     }
     last = q1("SELECT * FROM sync_log WHERE kind = 'BO_COLLECT' ORDER BY id DESC LIMIT 1")
     return render_template("pages/bo_list.html", rows=rows, pg=pg, f=f, stats=stats, users=users(["SALES", "SALES_LEAD"]),
-                           industries=industries(), last=last)
+                           industries=industries(), last=last, seg="BTB")
+
+
+def _btg_index():
+    from ..constants import BID_STATUS
+    from ..services import btg as btg_svc
+    f = {k: request.args.get(k, "").strip() for k in ("q", "status", "category", "qual", "sort")}
+    sql = ("SELECT b.*, c.name AS agency, u.name AS owner_name FROM bid_notice b JOIN client c ON c.id = b.client_id "
+           "LEFT JOIN user u ON u.id = b.owner_id WHERE b.is_deleted = 0")
+    args = []
+    if f["q"]:
+        sql += " AND (b.title LIKE ? OR c.name LIKE ? OR b.notice_no LIKE ?)"
+        args += [f"%{f['q']}%"] * 3
+    if f["status"] in BID_STATUS:
+        sql += " AND b.status = ?"
+        args.append(f["status"])
+    elif f["status"] != "ALL":
+        sql += " AND b.status NOT IN ('NO_GO','LOST')"
+    if f["category"]:
+        sql += " AND b.category = ?"
+        args.append(f["category"])
+    order = {"deadline": "CASE WHEN b.deadline IS NULL THEN 1 ELSE 0 END, b.deadline", "recent": "b.collected_at DESC"}
+    rows, pg = paginate(sql + " ORDER BY " + order.get(f["sort"], "b.score DESC"), args)
+    for r in rows:
+        r["quals"] = jload(r["quals_json"], [])
+        r["tasks"] = jload(r["tasks_json"], [])
+        r["qs"] = btg_svc.qual_summary(r["quals"])
+        r["unmapped"] = sum(1 for t in r["tasks"] if not t.get("item"))
+        d = r["deadline"]
+        r["dday"] = (bo_svc.parse_date(d) - today()).days if d else None
+    if f["qual"] == "warn":
+        rows = [r for r in rows if r["qs"]["UNMET"] or r["qs"]["UNKNOWN"]]
+    last = q1("SELECT * FROM sync_log WHERE kind = 'BID_COLLECT' ORDER BY id DESC LIMIT 1")
+    return render_template("pages/bid_list.html", rows=rows, pg=pg, f=f, stats=btg_svc.stats(), last=last, seg="BTG")
 
 
 @bp.route("/export.csv")
@@ -219,9 +269,39 @@ def detail(cid):
              "WHERE d.status = 'PENDING' AND (d.client_a = ? OR d.client_b = ?)", (cid, cid, cid))
     for d in dups:
         d["other"] = q1("SELECT id, name, client_code FROM client WHERE id = ?", (d["other_id"],))
+    for s in signals:
+        s["verified"] = bo_svc.signal_verified(s)
+        s["approach"] = bo_svc.approach(s["signal_type"])
     return render_template("pages/bo_detail.html", c=c, sd=bo_svc.score_detail(c), signals=signals, history=history,
                            dups=dups, users=users(["SALES", "SALES_LEAD"]), industries=industries(), sizes=sizes(),
                            um=user_map())
+
+
+@bp.route("/signals/<int:sid>/verify", methods=["POST"])
+@roles_required(*SALES_ROLES)
+def verify_signal(sid):
+    sig = q1("SELECT * FROM bo_signal WHERE id = ?", (sid,))
+    if not sig:
+        abort(404)
+    require_client_edit(q1("SELECT * FROM client WHERE id = ?", (sig["client_id"],)))
+    cid = bo_svc.verify_signal(sid, session["uid"])
+    audit("VERIFY", "bo_signal", sid)
+    commit()
+    flash(f"출처 확인일을 {today()}로 기록하고 점수를 다시 계산했습니다.", "success")
+    return redirect(url_for("bo.detail", cid=cid))
+
+
+@bp.route("/<int:cid>/rebo-done", methods=["POST"])
+@roles_required(*SALES_ROLES)
+def rebo_done(cid):
+    c = get_or_404("client", cid)
+    require_client_edit(c)
+    update("client", cid, {"rebo_at": None, "updated_at": now_str()})
+    bo_svc.add_history(cid, "REBO_DONE", "후속 BO 검토 완료 — 목록에서 제외")
+    audit("REBO_DONE", "client", cid)
+    commit()
+    flash("후속 BO 검토를 완료 처리했습니다.", "success")
+    return redirect(url_for("bo.index", scope="rebo"))
 
 
 @bp.route("/<int:cid>/edit", methods=["POST"])

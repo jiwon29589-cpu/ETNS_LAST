@@ -15,7 +15,7 @@
     {% endif %}
     {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}
     <form method="post" action="/documents/{{ d.id }}/copy">{{ M.csrf() }}<button class="btn btn-sm btn-outline-secondary"><i class="bi bi-files"></i> 새 버전으로 복사</button></form>
-    {% if d.approval_status == 'APPROVED' and d.doc_type != 'HANDOVER' and not d.submitted_at %}
+    {% if d.approval_status == 'APPROVED' and d.doc_type not in ('HANDOVER', 'BID_PROPOSAL', 'BID_REPORT') and not d.submitted_at %}
     <form method="post" action="/documents/{{ d.id }}/submit" data-confirm="고객사에 제출(발송) 완료로 기록할까요? 영업 활동 이력에도 남습니다.">{{ M.csrf() }}<button class="btn btn-sm btn-success"><i class="bi bi-send-check"></i> 제출 완료 처리</button></form>{% endif %}
     <form method="post" action="/documents/{{ d.id }}/delete" data-confirm="문서를 삭제할까요?">{{ M.csrf() }}<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
     {% endif %}

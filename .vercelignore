@@ -1,0 +1,12 @@
+.claude
+.pytest_cache
+__pycache__
+tests
+logs
+backups
+scripts
+*.pyc
+supabase
+.env*
+instance
+docs

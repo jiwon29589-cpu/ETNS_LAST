@@ -91,11 +91,36 @@ def progress_case(c, contract_id, rng, today):
     return c
 
 
+class ESRMUnavailable(Exception):
+    """모의 ESRM 응답 실패 (실패 재현용)."""
+
+
+def demo_a_cases(ct, today, in_scope_modules=("IMM", "HOU", "SET")):
+    """시나리오 A(가상): 20건 중 18건 완료, 범위 외 요청 4건(반복 생활 문의)은 전체 20건에 포함."""
+    plan = ([("IMM", "비자 신청")] * 5 + [("IMM", "외국인등록")] * 3 + [("HOU", "주거 투어")] * 3 +
+            [("HOU", "임대차 계약 지원")] * 1 + [("SET", "은행 계좌 개설")] * 2 + [("SET", "휴대폰 개통")] * 2)
+    out = []
+    for i, (m, rt) in enumerate(plan + [("HOT", "생활 상담")] * 4):
+        req = datetime(today.year, today.month, today.day, 10, 0) - timedelta(days=24 - i)
+        in_scope = 1 if m in in_scope_modules else 0
+        done = i not in (10, 15)          # 2건 처리 중
+        comp = req + timedelta(days=2 if m in ("SET", "HOT") else 4)
+        out.append({"case_id": f"CS-DEMOA-{i + 1:03d}", "contract_id": ct["id"], "client_id": ct["client_id"],
+                    "module_code": m, "request_type": rt, "requested_at": _fmt(req),
+                    "status": "DONE" if done else "IN_PROGRESS", "completed_at": _fmt(comp) if done else None,
+                    "in_scope": in_scope, "csat": (4.6 if i % 3 else 4.2) if done else None})
+    return out
+
+
 class MockESRMAdapter:
     name = "mock"
 
     def __init__(self, seed=None):
         self.rng = random.Random(seed)
+
+    def health_check(self, simulate_fail=False):
+        if simulate_fail:
+            raise ESRMUnavailable("ESRM 모의 응답 오류 (HTTP 503 Service Unavailable)")
 
     def fetch_cases(self, ct, scopes, since, today, seq_start, open_cases):
         """since 이후 신규 케이스와, 기존 미완료 케이스의 갱신 상태를 반환한다."""

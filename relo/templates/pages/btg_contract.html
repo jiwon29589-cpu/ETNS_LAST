@@ -1,0 +1,58 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ ct.contract_code }} · 수행·검수{% endblock %}
+{% block content %}
+{% set can = has_role('ADMIN','SALES_LEAD','SALES','OPS') %}
+<div class="small-muted"><a href="/contracts">계약 관리</a> / <a href="/btg/{{ b.id }}">{{ b.notice_no }}</a> / {{ ct.contract_code }}</div>
+<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
+  <div><h1 class="page-title">Contract &amp; Care · {{ ct.title }}</h1>
+    <div class="page-sub"><span class="seg-dot seg-btg"></span> BTG · <a href="/clients/{{ c.id }}">{{ c.name }}</a> · <a href="/contracts/{{ ct.id }}">{{ ct.contract_code }}</a> {{ M.contract_badge(ct.status) }} · {{ ct.start_date }} ~ {{ ct.end_date }} · {{ ct.amount|eok }} · 운영 담당 {{ um.get(ct.ops_owner_id, '-') }}</div></div>
+  {% if can and ct.status in ('ACTIVE','EXPIRING') %}
+  <form method="post" action="/btg/contracts/{{ ct.id }}/sync" class="d-flex gap-2 align-items-center">{{ M.csrf() }}
+    <div class="form-check form-check-inline small mb-0" title="모의 실적 연동 실패를 재현합니다. 실패하면 기존 데이터를 보존합니다."><input class="form-check-input" type="checkbox" name="simulate_fail" value="1" id="sfb"><label class="form-check-label" for="sfb">실패 재현</label></div>
+    <button class="btn btn-sm btn-navy"><i class="bi bi-arrow-repeat"></i> 모의 실적 갱신</button></form>
+  {% endif %}
+</div>
+<div class="alert {{ 'alert-danger' if last and last.status == 'ERROR' else 'alert-light border' }} py-2 small d-flex flex-wrap gap-3">
+  <span class="badge text-bg-secondary">모의 데이터</span><span>실제 수행 실적 시스템·ESRM 연동은 미구현입니다. 결제 조건: {{ ct.payment_terms }}</span>
+  {% if last %}<span class="ms-auto">최근 시도 {{ last.at }} · {% if last.status == 'ERROR' %}<strong class="text-danger">실패 — 기존 데이터 보존</strong>{% else %}<span class="text-success">성공</span>{% endif %}</span>{% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card kpi"><div class="label">산출물 완료</div><div class="value">{{ p.done }} / {{ p.total }}개</div><div class="delta small-muted">계획 대비 진행률 {{ p.pct }}%</div></div></div>
+  <div class="col-md-3"><div class="card kpi"><div class="label">검수 완료</div><div class="value">{{ p.inspected }} / {{ p.total }}개</div><div class="delta small-muted">검수 대비 진행률 {{ p.insp_pct }}%</div></div></div>
+  <div class="col-md-3"><div class="card kpi"><div class="label">계약 진행 상태</div><div class="value fs-6 pt-1">{{ cp.label }}</div><div class="score-bar mt-2"><div style="width: {{ cp.pct }}%"></div></div></div></div>
+  <div class="col-md-3"><div class="card kpi"><div class="label">최종 갱신 시각</div><div class="value fs-6 pt-1">{{ ct.esrm_pulled_at or '미갱신' }}</div><div class="delta small-muted">미완료 {{ p.pending|length }}건</div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card" id="deliverables"><div class="card-header">산출물·검수 일정</div>
+      <div class="table-responsive"><table class="table"><thead><tr><th>#</th><th>산출물</th><th>수행 항목</th><th>예정일</th><th>상태</th><th>증빙</th><th>검수</th></tr></thead><tbody>
+      {% for d in ds %}<tr class="{{ '' if d.status == 'DONE' else 'table-light' }}">
+        <td>{{ d.seq }}</td><td>{{ d.name }}</td><td class="small">{{ items.get(d.task_item, '-') }}</td><td>{{ d.due_date }}</td>
+        <td>{% if d.status == 'DONE' %}<span class="badge text-bg-success">완료</span> <span class="small-muted">{{ d.done_at|d }}</span>{% else %}<span class="badge text-bg-secondary">예정</span>{% endif %}</td>
+        <td class="small"><code>{{ d.evidence or '-' }}</code></td>
+        <td>{% if can and d.status == 'DONE' %}<form method="post" action="/btg/contracts/{{ ct.id }}/deliverables/{{ d.id }}/inspect">{{ M.csrf() }}<button class="btn btn-sm {{ 'btn-success' if d.inspected else 'btn-outline-success' }} py-0">{{ '검수 완료' if d.inspected else '검수 처리' }}</button></form>
+            {% else %}{{ '검수 완료' if d.inspected else '-' }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7" class="empty">산출물 일정이 없습니다.</td></tr>{% endfor %}
+      </tbody></table></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-header">미완료 목록</div><ul class="list-group list-group-flush">
+      {% for d in p.pending %}<li class="list-group-item small d-flex justify-content-between"><span>{{ d.name }}</span><span class="small-muted">{{ d.due_date }}</span></li>
+      {% else %}<li class="list-group-item empty">모든 산출물이 완료되었습니다.</li>{% endfor %}</ul></div>
+    <div class="card mb-3"><div class="card-header">Report &amp; Growth</div><div class="card-body small">
+      {% if can %}<form method="post" action="/btg/contracts/{{ ct.id }}/report" class="mb-2">{{ M.csrf() }}<button class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-file-earmark-bar-graph"></i> 결과보고 초안 생성 (정량·증빙)</button></form>{% endif %}
+      {% for r in reports %}<a class="d-block" href="/documents/{{ r.id }}">{{ r.title }} v{{ r.version }}</a> {{ M.approval_badge(r.approval_status) }}{% endfor %}
+      <hr>
+      <div class="fw-semibold mb-1">종료·후속 BO</div>
+      {% if nxt %}<div>차기 공고 확인 예정 <a href="/btg/{{ nxt.id }}">{{ nxt.watch_date }}</a> ({{ C.BID_STATUS[nxt.status] }})</div>
+      {% elif has_role('ADMIN','SALES_LEAD','SALES') %}
+      <form method="post" action="/btg/contracts/{{ ct.id }}/next" class="d-flex gap-2">{{ M.csrf() }}
+        <input type="date" class="form-control form-control-sm" name="watch_date" value="{{ ct.end_date }}" required>
+        <button class="btn btn-sm btn-navy text-nowrap">차기 공고 확인 등록</button></form>
+      <div class="small-muted mt-1">BTG 검토 목록(차기 공고 확인 예정)과 내 할 일에 추가됩니다. 차기 계약은 공고·계약 절차에 따릅니다.</div>
+      {% endif %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

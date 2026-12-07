@@ -1,0 +1,132 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}{{ b.title }} · BTG{% endblock %}
+{% block content %}
+{% set can = has_role('ADMIN','SALES_LEAD','SALES') %}
+{% set locked = b.status in ('WON','LOST') %}
+<div class="small-muted"><a href="/bo/?seg=BTG">BO Radar · BTG</a> / {{ b.notice_no }}</div>
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    <h1 class="page-title">{{ M.grade(b.grade) }} {{ b.title }}</h1>
+    <div class="page-sub"><span class="seg-dot seg-btg"></span> BTG 공공기관 · <a href="/clients/{{ agency.id }}">{{ agency.name }}</a> · {{ b.category }} · <span class="badge bid-st bid-{{ b.status }}">{{ C.BID_STATUS[b.status] }}</span>
+      · 담당 {{ um.get(b.owner_id, '미배정') }}{% if b.decided_at %} · 결정 {{ um.get(b.decided_by) }} {{ b.decided_at }}{% endif %}</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if b.notice_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ b.notice_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> 공고 원문</a>{% endif %}
+    {% if can and not b.verified_at %}<form method="post" action="/btg/{{ b.id }}/verify">{{ M.csrf() }}<button class="btn btn-sm btn-outline-success"><i class="bi bi-patch-check"></i> 공고 확인함</button></form>{% endif %}
+    {% if ct %}<a class="btn btn-sm btn-navy" href="/btg/contracts/{{ ct.id }}"><i class="bi bi-clipboard-data"></i> 수행·검수 현황</a>{% endif %}
+  </div>
+</div>
+{% if parent %}<div class="alert alert-info py-2 small"><i class="bi bi-arrow-return-right"></i> 후속 BO — 원 사업 <a href="/btg/{{ parent.id }}">{{ parent.title }}</a>. 차기 공고 확인 예정일 {{ b.watch_date }}. 실제 공고가 게시되면 공고번호·마감일을 확인해 검토를 시작하세요.</div>{% endif %}
+{% for lvl, msg in warns %}<div class="alert alert-{{ lvl }} py-2 small mb-2"><i class="bi bi-exclamation-triangle"></i> {{ msg }}</div>{% endfor %}
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-header">공고 정보</div><div class="card-body small">
+      <dl class="row mb-0">
+        <dt class="col-4">발주 기관</dt><dd class="col-8">{{ agency.name }}</dd>
+        <dt class="col-4">공고번호</dt><dd class="col-8"><code>{{ b.notice_no }}</code></dd>
+        <dt class="col-4">사업 기간</dt><dd class="col-8">{{ b.period_months }}개월</dd>
+        <dt class="col-4">예산</dt><dd class="col-8">{{ b.budget|won }}</dd>
+        <dt class="col-4">지원 인원</dt><dd class="col-8">{{ b.headcount }}명 (집계)</dd>
+        <dt class="col-4">제출 마감</dt><dd class="col-8">{{ b.deadline or '미정' }}</dd>
+        <dt class="col-4">출처</dt><dd class="col-8">{{ b.source_name }} · 수집 {{ b.collected_at|d }}</dd>
+        <dt class="col-4">공고 확인일</dt><dd class="col-8">{% if b.verified_at %}<span class="text-success">{{ b.verified_at }}</span>{% else %}<span class="badge text-bg-light border">미확인</span>{% endif %}</dd>
+      </dl>
+    </div></div>
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between"><span>적합도 <span class="small-muted">(가설 산식)</span></span><span class="fs-5">{{ b.score }}<span class="small-muted">/100</span></span></div>
+      <div class="card-body">
+        <div class="row text-center mb-2 g-1">{% for k, v in C.BTG_SECTIONS.items() %}<div class="col-3"><div class="small-muted" style="font-size:11px">{{ v }}</div><div class="fw-bold">{{ b.sd.sections.get(k, 0) }}<span class="small-muted">/{{ b.sd.weights.get(k, '') }}</span></div></div>{% endfor %}</div>
+        <table class="table table-sm"><tbody>{% for it in b.sd['items'] %}<tr><td class="small">{{ C.BTG_SECTIONS[it.group] }}</td><td class="small">{{ it.label }}</td><td class="small">{{ it.value }}</td><td class="text-end small">{{ it.score }}/{{ it.max }}</td></tr>{% endfor %}</tbody></table>
+        <div class="small-muted mt-2">자격 미확인·미충족은 점수에 반영하지 않고 위 경고로 따로 표시합니다.</div>
+      </div></div>
+  </div>
+
+  <div class="col-lg-8">
+    <form method="post" action="/btg/{{ b.id }}/review" class="card mb-3">{{ M.csrf() }}
+      <div class="card-header d-flex justify-content-between align-items-center"><span>참여 가능성 검토 · 과업 큐레이션</span>
+        <span class="small">자격 확인 {{ qs.MET }} · <span class="text-warning-emphasis">미확인 {{ qs.UNKNOWN }}</span> · <span class="text-danger">미충족 {{ qs.UNMET }}</span></span></div>
+      <div class="card-body">
+        <h6 class="fw-semibold small">필수 자격·제출 서류·실적 요건</h6>
+        <table class="table table-sm mb-3"><thead><tr><th>요건</th><th style="width:130px">충족 여부</th><th>확인 메모</th></tr></thead><tbody>
+        {% for x in b.quals %}<tr class="{{ 'table-danger' if x.status == 'UNMET' else ('table-warning' if x.status == 'UNKNOWN') }}">
+          <td>{{ x.name }}</td>
+          <td><select class="form-select form-select-sm" name="qual_{{ loop.index0 }}" {{ 'disabled' if locked or not can }}>{% for k, v in C.QUAL_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if x.status == k }}>{{ v }}</option>{% endfor %}</select></td>
+          <td><input class="form-control form-control-sm" name="qnote_{{ loop.index0 }}" value="{{ x.note }}" placeholder="{{ '확인 요청 대상·방법' if x.status == 'UNKNOWN' else '' }}" {{ 'readonly' if locked or not can }}></td></tr>
+        {% else %}<tr><td colspan="3" class="empty">등록된 자격 요건이 없습니다.</td></tr>{% endfor %}
+        </tbody></table>
+        <h6 class="fw-semibold small">과업 요구사항 대응표 <span class="small-muted fw-normal">— 공고/RFP 요구사항을 실제 수행 항목과 매핑합니다</span></h6>
+        <table class="table table-sm"><thead><tr><th>공고 요구사항</th><th style="width:210px">수행 항목</th><th>수행 방법 메모</th></tr></thead><tbody>
+        {% for t in b.tasks %}<tr class="{{ 'table-warning' if not t.item }}">
+          <td>{{ t.req }}{% if not t.item %} <span class="badge text-bg-warning">미매핑</span>{% endif %}</td>
+          <td><select class="form-select form-select-sm" name="item_{{ loop.index0 }}" {{ 'disabled' if locked or not can }}><option value="">— 미매핑 (확인 필요) —</option>{% for k, v in items.items() %}<option value="{{ k }}" {{ 'selected' if t.item == k }}>{{ v }}</option>{% endfor %}</select></td>
+          <td><input class="form-control form-control-sm" name="method_{{ loop.index0 }}" value="{{ t.method }}" {{ 'readonly' if locked or not can }}></td></tr>
+        {% endfor %}
+        {% if can and not locked %}<tr><td colspan="3"><input class="form-control form-control-sm" name="new_req" placeholder="+ 공고 요구사항 추가 (입력 후 저장하면 수행 항목을 자동 매핑)"></td></tr>{% endif %}
+        </tbody></table>
+        {% if has_role('ADMIN','SALES_LEAD') and not locked %}<div class="row g-2 align-items-center"><div class="col-auto small fw-semibold">담당자</div><div class="col-4"><select class="form-select form-select-sm" name="owner_id"><option value="">미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if b.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}</select></div></div>{% endif %}
+      </div>
+      {% if can and not locked %}<div class="card-footer bg-white text-end"><button class="btn btn-sm btn-navy">검토 내용 저장 · 적합도 재계산</button></div>{% endif %}
+    </form>
+
+    {% if can %}
+    <div class="card mb-3"><div class="card-header">담당자 처리 <span class="small-muted">— 참여 확정·제출·결과 기록은 담당자가 직접 합니다</span></div>
+      <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+        {% if b.status in ('NEW','REVIEWING','NO_GO','WATCH') %}
+          <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#goModal" {{ 'disabled' if qs.UNMET }}><i class="bi bi-check2-circle"></i> 참여 확정</button>
+          <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#nogoModal"><i class="bi bi-pause-circle"></i> 검토 보류</button>
+          {% if qs.UNMET %}<span class="small text-danger">필수 자격 미충족 항목이 있어 참여 확정할 수 없습니다.</span>{% endif %}
+        {% endif %}
+        {% if b.status in ('REVIEWING','GO','SUBMITTED','NEW') %}
+          <form method="post" action="/btg/{{ b.id }}/proposal">{{ M.csrf() }}<button class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-richtext"></i> 제안 지원 초안 생성</button></form>
+        {% endif %}
+        {% if doc %}<a class="btn btn-sm btn-link" href="/documents/{{ doc.id }}">최근 초안 v{{ doc.version }} {{ M.approval_badge(doc.approval_status) }}</a>{% endif %}
+        {% if b.status == 'GO' %}
+          <form method="post" action="/btg/{{ b.id }}/submitted" data-confirm="조달 시스템에서 직접 제출을 마쳤습니까? 제출 완료로 기록합니다.">{{ M.csrf() }}<button class="btn btn-sm btn-outline-dark"><i class="bi bi-journal-check"></i> 제출 완료 기록</button></form>
+          <form method="post" action="/btg/{{ b.id }}/decide">{{ M.csrf() }}<input type="hidden" name="decision" value="REVIEWING"><button class="btn btn-sm btn-link">검토 상태로 되돌리기</button></form>
+        {% endif %}
+        {% if b.status in ('GO','SUBMITTED') %}
+          <button class="btn btn-sm btn-navy" data-bs-toggle="modal" data-bs-target="#awardModal"><i class="bi bi-trophy"></i> 결과 기록 (가상 낙찰/미선정)</button>
+        {% endif %}
+        {% if b.decision_note %}<div class="w-100 small-muted">결정 메모: {{ b.decision_note }}</div>{% endif %}
+      </div>
+      <div class="card-footer bg-white small-muted"><i class="bi bi-shield-check"></i> 시스템은 자동 입찰·가격 제출·낙찰 예측을 하지 않습니다. 고객(기관) 발송·실제 입찰 버튼은 제공하지 않습니다.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="modal fade" id="goModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/btg/{{ b.id }}/decide">{{ M.csrf() }}<input type="hidden" name="decision" value="GO">
+  <div class="modal-header"><h5 class="modal-title">참여 확정 승인</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body small">
+    <p><strong>{{ b.title }}</strong> 입찰에 참여하기로 확정합니다. 적합도 {{ b.score }}점, 마감 {{ b.deadline or '미정' }}.</p>
+    {% if qs.UNKNOWN %}<div class="alert alert-warning py-2">자격 미확인 {{ qs.UNKNOWN }}건이 있습니다.
+      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="ack_unknown" value="1" id="ack" required><label class="form-check-label" for="ack">미확인 자격은 담당 부서에 확인을 요청했고, 제출 전까지 확인하겠습니다.</label></div></div>{% endif %}
+    <label class="form-label">결정 메모</label><textarea class="form-control form-control-sm" name="note" rows="2"></textarea>
+    <div class="small-muted mt-2">확정하면 제출 서류 준비 업무가 생성됩니다.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-success">승인하고 참여 확정</button></div>
+  </form>
+</div></div></div>
+<div class="modal fade" id="nogoModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/btg/{{ b.id }}/decide">{{ M.csrf() }}<input type="hidden" name="decision" value="NO_GO">
+  <div class="modal-header"><h5 class="modal-title">검토 보류</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><label class="form-label">보류 사유 (필수)</label><textarea class="form-control form-control-sm" name="note" rows="2" required>{{ '필수 자격 미충족' if qs.UNMET else '' }}</textarea></div>
+  <div class="modal-footer"><button class="btn btn-secondary">검토 보류</button></div>
+  </form>
+</div></div></div>
+<div class="modal fade" id="awardModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <form method="post" action="/btg/{{ b.id }}/result">{{ M.csrf() }}
+  <div class="modal-header"><h5 class="modal-title">입찰 결과 기록</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body small">
+    <div class="form-check"><input class="form-check-input" type="radio" name="result" value="WON" id="rw" checked><label class="form-check-label" for="rw">낙찰 (가상 처리)</label></div>
+    <div class="ms-4 mb-2"><label class="form-label">계약 금액 (VAT 별도)</label><input type="number" class="form-control form-control-sm" name="amount" value="{{ b.budget }}"></div>
+    <div class="form-check"><input class="form-check-input" type="radio" name="result" value="LOST" id="rl"><label class="form-check-label" for="rl">미선정</label></div>
+    <input class="form-control form-control-sm mt-1" name="note" placeholder="미선정 사유 (선택)">
+    <div class="alert alert-light border small mt-3 mb-0">가상 데이터 시연용 기록입니다. 낙찰을 기록하면 계약(선금 80%/잔금 20%는 교육 자료 예시)과 과업 대응표 기반 산출물·검수 일정이 만들어집니다.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-navy">승인하고 기록</button></div>
+  </form>
+</div></div></div>
+{% endblock %}

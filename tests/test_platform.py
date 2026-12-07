@@ -27,6 +27,11 @@ def app(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("db")
     db = str(tmp / "relo.db")
     shutil.copy(SEED_DB, db)
+    if TestConfig.DATABASE_URL:
+        # Supabase test 스키마를 시드 DB로 다시 채운다 (운영 public 스키마는 건드리지 않음)
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "migrate_sqlite_to_pg.py"), "--schema", "test"],
+                       check=True, capture_output=True)
 
     class Cfg(TestConfig):
         DATABASE = db
@@ -153,7 +158,13 @@ def test_full_sales_flow(app):
     doc = q1(app, "SELECT * FROM document WHERE deal_id = ? AND doc_type = 'PROPOSAL' ORDER BY id DESC", (deal["id"],))
     pdf_draft = sales.get(f"/documents/{doc['id']}/pdf")
     assert pdf_draft.status_code == 200 and pdf_draft.data[:4] == b"%PDF"
+    # 검토 요청 전 문서는 승인할 수 없음 (DRAFT → REVIEW_REQUESTED → APPROVED)
+    post(lead, f"/review/document/{doc['id']}/decide", {"action": "approve"})
+    assert q1(app, "SELECT approval_status FROM document WHERE id = ?", (doc["id"],))["approval_status"] == "DRAFT"
     post(sales, f"/review/document/{doc['id']}/request")
+    # 검토 요청 중에는 수정 불가
+    post(sales, f"/documents/{doc['id']}/save", {"title": "변경 시도", "sec_title": ["x"], "sec_body": ["y"]})
+    assert q1(app, "SELECT title FROM document WHERE id = ?", (doc["id"],))["title"] != "변경 시도"
     post(sales, f"/review/quote/{qt['id']}/request")
     assert post(sales, f"/review/document/{doc['id']}/decide", {"action": "approve"}).status_code == 403
     post(lead, f"/review/document/{doc['id']}/decide", {"action": "approve"})
@@ -169,8 +180,8 @@ def test_full_sales_flow(app):
     assert ct and ct["amount"] == 39_900_000 and ct["status"] == "DRAFT"
     post(sales, f"/contracts/{ct['id']}/status", {"action": "activate"})
     assert q1(app, "SELECT status FROM contract WHERE id = ?", (ct["id"],))["status"] == "DRAFT"  # 인수인계 전 불가
-    post(sales, f"/contracts/{ct['id']}/handover")
     ho = q1(app, "SELECT * FROM handover WHERE contract_id = ?", (ct["id"],))
+    assert ho, "수주 처리만으로 인수인계서가 자동 생성되어야 함"
     ops_id = ct["ops_owner_id"]
     ops_user = q1(app, "SELECT username FROM user WHERE id = ?", (ops_id,))["username"]
     oc = login(app, ops_user)
@@ -260,7 +271,27 @@ def test_csrf_required(app):
 
 def test_audit_immutable(app):
     import sqlite3
+    errors = (sqlite3.DatabaseError,)
+    if app.config.get("DATABASE_URL"):
+        import psycopg
+        errors += (psycopg.Error,)
     with app.app_context():
         from relo.db import get_db
-        with pytest.raises(sqlite3.DatabaseError):
+        with pytest.raises(errors):
             get_db().execute("DELETE FROM audit_log")
+
+
+def test_sales_cannot_write_other_owners_client(app):
+    """NFR-S-04: 영업 담당자는 다른 담당자의 고객사 딜·문서·계약을 수정할 수 없다."""
+    d = q1(app, "SELECT d.id, d.client_id, c.owner_id FROM deal d JOIN client c ON c.id = d.client_id "
+                "JOIN user u ON u.id = c.owner_id WHERE u.username != 'sales01' AND d.is_deleted = 0 LIMIT 1")
+    c = login(app, "sales01")
+    assert post(c, f"/deals/{d['id']}/activities", {"summary": "권한 없는 기록", "type": "CALL"}).status_code == 403
+    assert post(c, f"/deals/{d['id']}/proposal/new").status_code == 403
+    doc = q1(app, "SELECT id FROM document WHERE client_id = ? AND is_deleted = 0 LIMIT 1", (d["client_id"],))
+    if doc:
+        assert post(c, f"/documents/{doc['id']}/delete").status_code == 403
+    ct = q1(app, "SELECT ct.id FROM contract ct JOIN client cl ON cl.id = ct.client_id JOIN user u ON u.id = cl.owner_id "
+                 "WHERE u.username != 'sales01' AND ct.is_deleted = 0 LIMIT 1")
+    if ct:
+        assert post(c, f"/contracts/{ct['id']}/status", {"action": "terminate"}).status_code == 403

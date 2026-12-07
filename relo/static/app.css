@@ -71,3 +71,17 @@ body.collapsed .main { margin-left: 64px; }
 .pkg-card.recommended { border: 2px solid var(--accent); }
 .gauge { height: 10px; border-radius: 5px; }
 @media print { .sidebar, .topbar, .no-print { display: none !important; } .main { margin: 0; } }
+
+/* BTB / BTG 구분 */
+.seg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
+.seg-btb { background: #3E7CB1; } .seg-btg { background: #5BA67A; }
+.seg-tabs .nav-link { font-weight: 600; }
+.sidebar .nav-sub { display: block; font-size: 10.5px; color: #8ea4bf; font-weight: 400; line-height: 1.2; }
+.bid-card { text-decoration: none !important; transition: border-color .15s; }
+.bid-card:hover { border-color: var(--navy-2); }
+.bid-st { font-weight: 600; }
+.bid-NEW { background: #e7eef7; color: #2B4C7E; } .bid-REVIEWING { background: #fff1d6; color: #8a5a00; }
+.bid-GO { background: #dff3e7; color: #1f6f45; } .bid-NO_GO { background: #eceff3; color: #6b7a8c; }
+.bid-SUBMITTED { background: #e3e0f5; color: #4b3d8f; } .bid-WON { background: #1f8f55; color: #fff; }
+.bid-LOST { background: #f6dedb; color: #9b3a2c; } .bid-WATCH { background: #dcf1f3; color: #22717a; }
+.step-next { background: #fffaf0; }

@@ -1,10 +1,10 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}BO 발굴{% endblock %}
+{% block title %}BO Radar · BTB{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
-  <div><h1 class="page-title">잠재 고객사 BO 발굴</h1>
-    <div class="page-sub">외국인 채용·외국계 국내 진출·해외 진출·주재원 파견 신호를 수집해 자동 분류하고 BO 점수로 영업 우선순위를 추천합니다.
+<div class="d-flex justify-content-between align-items-end mb-2 flex-wrap gap-2">
+  <div><h1 class="page-title">BO Radar <span class="fs-6 text-muted">영업 기회 발굴</span></h1>
+    <div class="page-sub">수요 신호를 수집·분류하고 후보 점수(가설: 수요 신호 35 + 서비스 적합성 30 + 시급성 20 + 접근 가능성 15)와 근거·출처·확인일을 함께 보여 줍니다. 실제 채용·계약 수요는 담당자가 검증합니다.
       {% if last %}<br>최근 수집: {{ last.at }} — {{ last.message }}{% endif %}</div></div>
   <div class="d-flex gap-2 flex-wrap">
     {% if has_role('ADMIN','SALES_LEAD','SALES') %}
@@ -17,6 +17,11 @@
     <a class="btn btn-sm btn-outline-secondary" href="/bo/export.csv?{{ request.query_string.decode() }}"><i class="bi bi-download"></i> CSV</a>
   </div>
 </div>
+{% include "pages/_bo_tabs.html" %}
+<div class="btn-group btn-group-sm mb-3">
+  <a class="btn btn-outline-secondary {{ 'active' if f.scope != 'rebo' }}" href="/bo/">신규 발굴 후보</a>
+  <a class="btn btn-outline-secondary {{ 'active' if f.scope == 'rebo' }}" href="/bo/?scope=rebo">기존 고객 후속 BO <span class="badge text-bg-warning">{{ stats.rebo }}</span></a>
+</div>
 <div class="row g-3 mb-3">
   <div class="col"><div class="card kpi"><div class="label">관리 중 BO</div><div class="value">{{ stats.total }}</div></div></div>
   <div class="col"><div class="card kpi"><div class="label">A등급 BO</div><div class="value">{{ stats.a }}</div></div></div>
@@ -26,12 +31,14 @@
 </div>
 <div class="card mb-3"><div class="card-body py-2">
   <form class="row g-2 align-items-end">
-    <div class="col-md-3"><label class="form-label">기업명·ID</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
+    <div class="col-md-2"><label class="form-label">기업명·ID</label><input class="form-control form-control-sm" name="q" value="{{ f.q }}"></div>
     <div class="col-md-2"><label class="form-label">수요 유형</label><select class="form-select form-select-sm" name="type"><option value="">전체</option>{% for k, v in C.SIGNAL_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
     <div class="col-md-2"><label class="form-label">산업군</label><select class="form-select form-select-sm" name="industry"><option value="">전체</option>{% for i in industries %}<option {{ 'selected' if f.industry == i }}>{{ i }}</option>{% endfor %}</select></div>
     <div class="col-md-1"><label class="form-label">등급</label><select class="form-select form-select-sm" name="grade"><option value="">전체</option>{% for g in 'ABCD' %}<option {{ 'selected' if f.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
     <div class="col-md-1"><label class="form-label">상태</label><select class="form-select form-select-sm" name="status"><option value="">진행</option>{% for k, v in C.BO_STATUS.items() if k != 'CONVERTED' %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}</select></div>
     <div class="col-md-1"><label class="form-label">담당자</label><select class="form-select form-select-sm" name="owner"><option value="">전체</option><option value="none" {{ 'selected' if f.owner == 'none' }}>미배정</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
+    <input type="hidden" name="scope" value="{{ f.scope }}">
+    <div class="col-md-1"><label class="form-label">출처</label><select class="form-select form-select-sm" name="verified"><option value="">전체</option><option value="no" {{ 'selected' if f.verified == 'no' }}>미확인만</option></select></div>
     <div class="col-md-1"><label class="form-label">정렬</label><select class="form-select form-select-sm" name="sort"><option value="">우선순위</option><option value="score" {{ 'selected' if f.sort == 'score' }}>점수</option><option value="recent" {{ 'selected' if f.sort == 'recent' }}>최근 신호</option><option value="name" {{ 'selected' if f.sort == 'name' }}>이름</option></select></div>
     <div class="col-md-1"><button class="btn btn-sm btn-navy w-100">검색</button></div>
   </form>
@@ -46,7 +53,7 @@
     <button class="btn btn-sm btn-outline-primary">적용</button>
   </div>{% endif %}
   <div class="table-responsive"><table class="table table-hover">
-    <thead><tr>{% if has_role('ADMIN','SALES_LEAD') %}<th><input type="checkbox" data-check-all=".row-check"></th>{% endif %}<th>순위</th><th>등급</th><th>기업명</th><th>산업군 / 규모</th><th>최근 수요 신호</th><th>신호</th><th>BO 점수</th><th>담당</th><th>상태</th></tr></thead>
+    <thead><tr>{% if has_role('ADMIN','SALES_LEAD') %}<th><input type="checkbox" data-check-all=".row-check"></th>{% endif %}<th>순위</th><th>등급</th><th>기업명</th><th>산업군 / 규모</th><th>최근 수요 신호 · 추천 접근</th><th>출처 확인</th><th>후보 점수</th><th>담당</th><th>상태</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
@@ -55,8 +62,11 @@
       <td>{{ M.grade(r.bo_grade) }}</td>
       <td><a href="/bo/{{ r.id }}" class="fw-semibold">{{ r.name }}</a> {% if r.dup_n %}<span class="badge text-bg-warning" title="중복 후보">중복?</span>{% endif %}<div class="small-muted">{{ r.client_code }}</div></td>
       <td>{{ r.industry }}<div class="small-muted">{{ r.size }}</div></td>
-      <td><span class="badge text-bg-light">{{ C.SIGNAL_TYPES.get(r.last_type, '-') }}</span><div class="small-muted">{{ r.last_signal|d }}</div></td>
-      <td>{{ r.signal_n }}</td>
+      <td><span class="badge text-bg-light">{{ C.SIGNAL_TYPES.get(r.last_type, '-') }}</span> <span class="small-muted">{{ r.last_signal|d }} · 신호 {{ r.signal_n }}건</span>
+        <div class="small">{{ r.approach[0] }} {% for m in r.approach[1] %}<span class="mod-chip">{{ m }}</span>{% endfor %}</div>
+        {% if r.rebo_at %}<div class="small text-warning-emphasis"><i class="bi bi-arrow-return-right"></i> 후속 BO: {{ r.rebo_note }}</div>{% endif %}</td>
+      <td>{% if r.last_verified %}<span class="small text-success"><i class="bi bi-patch-check"></i> {{ r.last_verified }}</span>{% else %}<span class="badge text-bg-light border">미확인</span>{% endif %}
+        {% if r.unverified %}<div class="small-muted" title="{{ r.unverified|join(', ') }}">미확인 항목 {{ r.unverified|length }}</div>{% endif %}</td>
       <td style="min-width:110px"><div class="d-flex justify-content-between small"><strong>{{ r.bo_score }}</strong><span class="small-muted">우선 {{ r.bo_priority }}</span></div><div class="score-bar"><div style="width: {{ r.bo_score }}%"></div></div></td>
       <td>{{ r.owner_name or '미배정' }}</td>
       <td>{{ M.bo_badge(r.bo_status) }}</td>

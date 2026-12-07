@@ -64,7 +64,7 @@
     {% if curation %}
     <div class="card"><div class="card-header d-flex justify-content-between"><span>서비스 큐레이션 — 추천 패키지 {{ C.PACKAGES.get(curation.recommended_package) }} {{ M.approval_badge('APPROVED') if curation.status == 'CONFIRMED' else '' }}</span><a href="/clients/{{ c.id }}/curation" class="small">상세</a></div>
       <table class="table"><thead><tr><th>모듈</th><th>적합도</th><th>판정</th><th>근거</th></tr></thead><tbody>
-      {% for i in cur_items %}<tr class="{{ 'table-light' if i.is_cross_sell }}"><td>{{ i.module_name }} {% if i.is_selected %}<i class="bi bi-check-circle-fill text-success"></i>{% endif %}</td><td>{{ i.score }}</td><td>{{ {'RECOMMEND':'추천','CONSIDER':'검토','EXCLUDE':'제외'}[i.level] }}</td><td class="small">{{ i.rationale }}</td></tr>{% endfor %}
+      {% for i in cur_items %}<tr class="{{ 'table-light' if i.is_cross_sell }}"><td>{{ i.module_name }} {% if i.is_selected %}<i class="bi bi-check-circle-fill text-success"></i>{% endif %}</td><td>{{ i.score }}</td><td>{{ {'RECOMMEND':'필수','CONSIDER':'선택','EXCLUDE':'보류'}[i.level] }}</td><td class="small">{{ i.rationale }}</td></tr>{% endfor %}
       </tbody></table></div>
     {% else %}<div class="card"><div class="empty">분석·큐레이션 결과가 없습니다. <a href="/clients/{{ c.id }}/profile">고객사 프로필 입력</a></div></div>{% endif %}
   </div>

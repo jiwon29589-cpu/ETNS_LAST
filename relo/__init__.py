@@ -15,7 +15,8 @@ def create_app(config_object="config.Config", start_scheduler=None):
     app = Flask(__name__, instance_relative_config=False)
     app.config.from_object(config_object)
     app.permanent_session_lifetime = timedelta(hours=8)
-    os.makedirs(os.path.dirname(app.config["DATABASE"]), exist_ok=True)
+    if not app.config.get("DATABASE_URL"):
+        os.makedirs(os.path.dirname(app.config["DATABASE"]), exist_ok=True)
     os.makedirs(app.config["LOG_DIR"], exist_ok=True)
     os.makedirs(app.config["BACKUP_DIR"], exist_ok=True)
 
@@ -27,11 +28,15 @@ def create_app(config_object="config.Config", start_scheduler=None):
     app.logger.setLevel(logging.INFO)
 
     app.teardown_appcontext(close_db)
+    if not app.config.get("DATABASE_URL") and os.path.exists(app.config["DATABASE"]):
+        from .db import migrate
+        with app.app_context():
+            migrate()
 
     from .auth import bp as auth_bp
-    from .views import admin, api, bo, care, clients, contracts, dashboard, deals, documents, opps, reports
-    for b in (auth_bp, dashboard.bp, bo.bp, clients.bp, deals.bp, documents.bp, contracts.bp, care.bp,
-              reports.bp, opps.bp, admin.bp, api.bp):
+    from .views import admin, api, bo, btg, care, clients, contracts, dashboard, deals, demo, documents, opps, reports
+    for b in (auth_bp, dashboard.bp, bo.bp, btg.bp, clients.bp, deals.bp, documents.bp, contracts.bp, care.bp,
+              reports.bp, opps.bp, admin.bp, api.bp, demo.bp):
         app.register_blueprint(b)
 
     PUBLIC = {"auth.login", "static"}

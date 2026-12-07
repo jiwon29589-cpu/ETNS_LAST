@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 from relo import create_app  # noqa: E402
-from relo.db import commit, ex, init_schema, insert, jdump, q, q1, today, update  # noqa: E402
+from relo.db import NEW_RULES, commit, ex, init_schema, insert, jdump, q, q1, today, update  # noqa: E402
 
 SEED_PASSWORD = "Relo!2026"  # 가상 데이터 전용 초기 비밀번호 (README 참고, 운영 시 변경)
 
@@ -51,9 +51,8 @@ INDUSTRY = [("IT/SW", 15), ("반도체·전자", 15), ("자동차·모빌리티"
 SIZE = [("대기업", 10), ("외국계 지사", 10), ("중견기업", 7), ("중소기업", 4), ("스타트업", 4)]
 
 RULES = [
-    ("w_fit", "40", "BO_SCORE", "BO 점수 — 서비스 적합성 배점"),
-    ("w_demand", "35", "BO_SCORE", "BO 점수 — 수요 가능성 배점"),
-    ("w_urgency", "25", "BO_SCORE", "BO 점수 — 영업 시급성 배점"),
+    ("w_fit", "30", "BO_SCORE", "BTB 점수 — 서비스 적합성 배점"),
+    ("w_urgency", "20", "BO_SCORE", "BTB 점수 — 시급성 배점"),
     ("grade_a", "80", "BO_SCORE", "A등급 기준 점수"),
     ("grade_b", "60", "BO_SCORE", "B등급 기준 점수"),
     ("grade_c", "40", "BO_SCORE", "C등급 기준 점수"),
@@ -97,7 +96,7 @@ def base_data():
         insert("code_table", {"grp": "INDUSTRY", "code": n, "name": n, "extra": str(s), "sort": i})
     for i, (n, s) in enumerate(SIZE):
         insert("code_table", {"grp": "SIZE", "code": n, "name": n, "extra": str(s), "sort": i})
-    for k, v, g, d in RULES:
+    for k, v, g, d in RULES + NEW_RULES:
         insert("rule_config", {"key": k, "value": v, "grp": g, "description": d})
     commit()
 
@@ -307,7 +306,23 @@ def seed(rng):
     care.report_due_alerts()
     care.task_due_alerts()
     workflow.check_no_reply()
+
+    # 6) BTG 가상 공고 + 출처 확인 일부 + 시연 시나리오 A/B
+    print("· BTG 가상 공고·시연 시나리오 A/B")
+    from relo.adapters import bid_source
+    from relo.services import btg as btg_svc
+    from relo.services import demo
+    ex("UPDATE bo_signal SET verified_at = date(collected_at, '+1 day') WHERE id % 5 < 2")
+    ba = bid_source.MockBidSourceAdapter(seed=7)
+    for i, raw in enumerate(ba.fetch(t, 8)):
+        owner = sales[i % len(sales)] if i % 3 else None
+        bid_id = btg_svc.ingest_notice(raw, owner_id=owner, collected_at=ts(t - timedelta(days=rng.randint(0, 20))))
+        if bid_id and i % 2 == 0:
+            update("bid_notice", bid_id, {"verified_at": str(t - timedelta(days=1)), "status": "REVIEWING"})
+    demo.create_all()
     bo_svc.rescore_all()
+    btg_svc.rescore_all()
+    print(f"  BTG 공고 {q1('SELECT COUNT(*) AS n FROM bid_notice')['n']}건")
     print(f"  특이사항 {n1}건, 추가 영업 기회 {n2}건")
     # 스케줄러가 기동 직후 중복 실행하지 않도록 작업 상태 기록
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -338,7 +353,7 @@ def main():
         if not args.base:
             seed(random.Random(42))
         print(f"완료: {db_path}")
-        print(f"초기 계정: admin / lead01 / sales01~04 / ops01~03 / viewer01 — 비밀번호 {SEED_PASSWORD}")
+        print(f"초기 계정: admin / lead01 / sales01~04 / ops01~03 / viewer01 - 비밀번호 {SEED_PASSWORD}")
 
 
 if __name__ == "__main__":

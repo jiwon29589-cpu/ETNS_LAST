@@ -8,10 +8,21 @@
     <div class="page-sub">계약 <a href="/contracts/{{ ct.id }}">{{ ct.contract_code }}</a> {{ M.contract_badge(ct.status) }} · {{ ct.start_date }} ~ {{ ct.end_date }} · 운영 담당 {{ um.get(ct.ops_owner_id, '-') }} · ESRM 기준</div></div>
   <div class="d-flex gap-2 align-items-center">
     {% if contracts|length > 1 %}<form><select class="form-select form-select-sm" name="contract_id" onchange="this.form.submit()">{% for x in contracts %}<option value="{{ x.id }}" {{ 'selected' if x.id == ct.id }}>{{ x.contract_code }} ({{ C.CONTRACT_STATUS[x.status] }})</option>{% endfor %}</select></form>{% endif %}
-    {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') and ct.status in ('ACTIVE','EXPIRING') %}<form method="post" action="/care/sync">{{ M.csrf() }}<input type="hidden" name="contract_id" value="{{ ct.id }}"><button class="btn btn-sm btn-navy"><i class="bi bi-arrow-repeat"></i> ESRM 동기화</button></form>{% endif %}
+    {% if has_role('ADMIN','SALES_LEAD','SALES','OPS') and ct.status in ('ACTIVE','EXPIRING') %}<form method="post" action="/care/sync" class="d-flex gap-2 align-items-center">{{ M.csrf() }}<input type="hidden" name="contract_id" value="{{ ct.id }}">
+      <div class="form-check form-check-inline small mb-0" title="모의 ESRM 응답 실패를 재현합니다. 실패하면 기존 데이터는 그대로 보존됩니다.">
+        <input class="form-check-input" type="checkbox" name="simulate_fail" value="1" id="sfc"><label class="form-check-label" for="sfc">실패 재현</label></div>
+      <button class="btn btn-sm btn-navy"><i class="bi bi-arrow-repeat"></i> ESRM 모의 동기화</button></form>{% endif %}
     <form method="post" action="/reports/generate">{{ M.csrf() }}<input type="hidden" name="contract_id" value="{{ ct.id }}"><input type="hidden" name="period_type" value="MONTHLY">{% if has_role('ADMIN','SALES_LEAD','SALES','OPS') %}<button class="btn btn-sm btn-outline-primary"><i class="bi bi-graph-up"></i> 월간 리포트 생성</button>{% endif %}</form>
   </div>
 </div>
+{% include "pages/_esrm_status.html" %}
+<div class="card mb-3"><div class="card-body py-2 d-flex flex-wrap gap-4 align-items-center small">
+  <span><strong>계약 진행 상태</strong> {{ progress.label }}</span>
+  <div class="flex-grow-1" style="max-width:320px"><div class="score-bar"><div style="width: {{ progress.pct }}%"></div></div></div>
+  <span><strong>최종 갱신 시각</strong> {{ ct.esrm_pulled_at or '미갱신' }}</span>
+  <span><strong>완료율</strong> {{ kpi.done }}/{{ kpi.total }}건 ({{ kpi.completion_rate }}%)</span>
+  <span><strong>범위 외 요청</strong> {{ kpi.oos }}건 (전체 {{ kpi.total }}건에 포함)</span>
+</div></div>
 <div class="row g-3 mb-3">
   {% set items = [('누적 요청', kpi.total ~ '건', '최근 30일 ' ~ kpi30.total ~ '건'), ('처리 중', kpi.open ~ '건', '완료 ' ~ kpi.done ~ '건'), ('처리 완료율', kpi.completion_rate ~ '%', '최근 30일 ' ~ kpi30.completion_rate ~ '%'), ('평균 처리 시간', kpi.avg_days ~ '일', '최근 30일 ' ~ kpi30.avg_days ~ '일'), ('고객 만족도', kpi.csat ~ ' / 5', '최근 30일 ' ~ kpi30.csat), ('범위 외 요청', kpi.oos ~ '건', '비율 ' ~ kpi.oos_ratio ~ '%')] %}
   {% for l, v, s in items %}<div class="col-md-2"><div class="card kpi"><div class="label">{{ l }}</div><div class="value">{{ v }}</div><div class="delta small-muted">{{ s }}</div></div></div>{% endfor %}
