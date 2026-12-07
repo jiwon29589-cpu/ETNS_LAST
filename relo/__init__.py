@@ -66,7 +66,11 @@ def create_app(config_object="config.Config", start_scheduler=None):
             unread_n = qv("SELECT COUNT(*) FROM notification WHERE user_id = ? AND is_read = 0", (session["uid"],))
         return {"C": C, "csrf_token": csrf_token, "has_role": has_role, "can_edit_bo": can_edit_bo,
                 "unread_notis": unread, "unread_n": unread_n, "today": today(),
-                "sim_date": cfg("sim_date"), "me": session}
+                "sim_date": cfg("sim_date"), "me": session, "logo_url": LOGO_URL}
+
+    # 공식 로고 파일(relo/static/logo.svg 또는 logo.png)이 있으면 사용, 없으면 ETNERS 텍스트 로고
+    LOGO_URL = next((f"/static/{n}" for n in ("logo.svg", "logo.png")
+                     if os.path.exists(os.path.join(app.static_folder, n))), None)
 
     @app.template_filter("won")
     def won(v):

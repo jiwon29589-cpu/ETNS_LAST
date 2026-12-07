@@ -1,4 +1,5 @@
 """로그인, 세션, 권한, CSRF."""
+import os
 import secrets
 from datetime import datetime, timedelta
 from functools import wraps
@@ -89,13 +90,18 @@ def login():
         password = request.form.get("password", "")
         user = q1("SELECT * FROM user WHERE username = ?", (username,))
         now = datetime.now()
-        if user and user["locked_until"]:
+        # 시연 모드: 아무 아이디·비밀번호로 로그인. 등록된 아이디면 그 역할로, 아니면 관리자로 들어간다.
+        if os.environ.get("RELO_OPEN_LOGIN", "1") == "1":
+            if not (user and user["is_active"]):
+                user = q1("SELECT * FROM user WHERE role = 'ADMIN' AND is_active = 1 ORDER BY id LIMIT 1")
+            password = None
+        if user and user["locked_until"] and password is not None:
             locked = datetime.strptime(user["locked_until"], "%Y-%m-%d %H:%M:%S")
             if locked > now:
                 mins = int((locked - now).total_seconds() // 60) + 1
                 flash(f"로그인 5회 실패로 계정이 잠겼습니다. {mins}분 후 다시 시도하세요.", "danger")
                 return render_template("pages/login.html")
-        if user and user["is_active"] and check_password_hash(user["password_hash"], password):
+        if user and user["is_active"] and (password is None or check_password_hash(user["password_hash"], password)):
             update("user", user["id"], {"failed_count": 0, "locked_until": None})
             session.clear()
             session.permanent = True

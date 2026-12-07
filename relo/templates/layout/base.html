@@ -12,7 +12,7 @@
 <body>
 {% set ep = request.endpoint or '' %}
 <nav class="sidebar">
-  <div class="brand"><i class="bi bi-bullseye me-1"></i><span>RELO Sales Intelligence</span><small>BTB·BTG BO 발굴 · 영업 의사결정 지원</small></div>
+  <div class="brand">{% if logo_url %}<img src="{{ logo_url }}" alt="ETNERS" class="etn-logo-img">{% else %}<span class="etn-logo">ETNERS</span>{% endif %}<span class="d-block mt-2">RELO Sales Intelligence</span><small>BTB·BTG BO 발굴 · 영업 의사결정 지원</small></div>
   <a class="nav-link {{ 'active' if ep == 'dashboard.index' }}" href="/"><i class="bi bi-house"></i><span class="label">홈 · Today's Action</span></a>
   <a class="nav-link {{ 'active' if ep.startswith('bo.') }}" href="/bo/"><i class="bi bi-radar"></i><span class="label">BO 발굴·관리</span></a>
   <a class="nav-link {{ 'active' if ep.startswith('pipeline.') }}" href="/pipeline"><i class="bi bi-kanban"></i><span class="label">파이프라인·고객사</span></a>

@@ -91,3 +91,33 @@ body.collapsed .main { margin-left: 64px; }
 .pre { white-space: pre-wrap; }
 .empty { color:#8593a3; text-align:center; padding: 18px; }
 .small-muted { color:#8593a3; font-size:12px; }
+
+/* ===== ETNERS 오렌지 테마 ===== */
+:root { --etn: #F26B21; --etn-2: #D9560F; --etn-light: #FFF1E8; --ink: #222831; --navy: #222831; --navy-2: #F26B21; --navy-light: #FFF1E8; --accent: #F26B21; }
+body { background: #F7F7F8; }
+a { color: var(--etn-2); }
+.sidebar { background: #fff; color: #444; border-right: 1px solid #ececec; }
+.sidebar .brand { color: var(--ink); border-bottom: 1px solid #f0f0f0; }
+.sidebar .brand small { color: #8a8f98; }
+.sidebar .nav-section { color: #a0a4ab; }
+.sidebar a.nav-link { color: #3d424a; }
+.sidebar a.nav-link:hover { background: var(--etn-light); color: var(--etn-2); }
+.sidebar a.nav-link.active { background: var(--etn-light); color: var(--etn-2); border-left-color: var(--etn); font-weight: 600; }
+.sidebar a.nav-link i { color: var(--etn); }
+.etn-logo { font-weight: 900; letter-spacing: .06em; color: var(--etn); font-size: 22px; line-height: 1; }
+.etn-logo-img { height: 28px; }
+.topbar { border-bottom: 3px solid var(--etn); }
+.page-title { color: var(--ink); }
+.card-header { color: var(--ink); border-top: 2px solid var(--etn); border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.kpi .value { color: var(--etn-2); }
+.table thead th { background: var(--etn-light); color: #5a3a24; }
+.btn-navy { background: var(--etn); border-color: var(--etn); color: #fff; }
+.btn-navy:hover, .btn-navy:focus { background: var(--etn-2); border-color: var(--etn-2); color: #fff; }
+.nav-tabs .nav-link.active { color: var(--etn-2); border-bottom: 2px solid var(--etn); }
+.kanban .col { background: #f4f4f5; }
+.kanban .col-head { color: var(--ink); }
+.kanban .deal:hover { border-color: var(--etn); }
+.text-primary { color: var(--etn-2) !important; }
+.grade-S { background: #D9560F; } .grade-A { background: #F28C38; } .grade-B { background: #4A6FA5; } .grade-C { background: #9aa5b1; }
+.form-control:focus, .form-select:focus { border-color: #f5a573; box-shadow: 0 0 0 .2rem rgba(242,107,33,.18); }
+.login-bg { background: linear-gradient(135deg, #F26B21, #F28C38 55%, #FFB27A); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
