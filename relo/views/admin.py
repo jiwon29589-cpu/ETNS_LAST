@@ -112,7 +112,7 @@ def rules():
             insert("rule_history", {"version": ver, "changes": json.dumps(changed, ensure_ascii=False), "user_id": session["uid"], "at": now_str()})
             n = scoring.rescore_all(session["uid"], f"평가 규칙 v{ver} 적용")
             commit()
-            flash(f"규칙 v{ver}로 저장하고 BO {n}건을 다시 평가했습니다.", "success")
+            flash(f"규칙 v{ver}로 저장하고 영업기회 {n}건을 다시 평가했습니다.", "success")
         else:
             flash("변경된 값이 없습니다.", "info")
         return redirect(url_for("admin.rules"))

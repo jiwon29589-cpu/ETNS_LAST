@@ -64,8 +64,18 @@ def index():
     my_docs = q("SELECT d.id, d.doc_no, d.doc_type, d.status, d.needs_update, b.title AS bo_title FROM sales_doc d "
                 "JOIN bo b ON b.id = d.bo_id WHERE d.is_deleted = 0 AND d.author_id = ? AND d.status != 'SENT' "
                 "ORDER BY d.updated_at DESC LIMIT 8", (session["uid"],))
+    from datetime import timedelta
+    from ..constants import NEW_DAYS
+    from .insight import events
+    from ..si import predict
+    new_from = str(today() - timedelta(days=NEW_DAYS))
+    new_bos = sorted([b for b in rows if (b.get("discovered_at") or "") >= new_from],
+                     key=lambda b: b.get("discovered_at") or "", reverse=True)[:8]
+    week = events(today(), today() + timedelta(days=7), mine == "me")
+    prep = [f for f in predict.forecasts(horizon_days=120) if f["prep_from"] <= today() + timedelta(days=14)][:5]
     return render_template("pages/home.html", acts=acts, m=m, deadlines=deadlines, expiring=expiring, top=top,
-                           holds=holds, my_docs=my_docs, who=mine)
+                           holds=holds, my_docs=my_docs, who=mine, new_bos=new_bos, week=week, prep=prep,
+                           new_days=NEW_DAYS)
 
 
 @bp.route("/notifications")

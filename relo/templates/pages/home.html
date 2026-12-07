@@ -3,43 +3,41 @@
 {% block title %}홈{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-end mb-3">
-  <div><h1 class="page-title">Today's Action</h1><div class="page-sub">마감 임박 · 등급 · 예상 매출 · 업무 상태 기준으로 오늘 처리할 업무를 추천합니다.</div></div>
+  <div><h1 class="page-title">오늘 할 일</h1><div class="page-sub">마감 임박 · 등급 · 예상 매출 · 업무 상태를 기준으로 오늘 처리할 일을 우선순위대로 보여줍니다.</div></div>
   <div class="btn-group btn-group-sm">
-    <a class="btn btn-outline-secondary {{ 'active' if who == 'me' }}" href="?who=me">내 BO</a>
+    <a class="btn btn-outline-secondary {{ 'active' if who == 'me' }}" href="?who=me">내 영업기회</a>
     <a class="btn btn-outline-secondary {{ 'active' if who == 'all' }}" href="?who=all">전체</a>
   </div>
 </div>
 <div class="row g-3 mb-3">
-  {% for t, n in m.by_type.items() %}<div class="col-md-2"><div class="card kpi"><div class="label">{{ C.BO_TYPES[t] }}</div><div class="value">{{ n }}</div></div></div>{% endfor %}
-  <div class="col-md-2"><div class="card kpi"><div class="label">보류(HOLD) · 제외</div><div class="value">{{ m.hold }} · {{ m.excluded }}</div></div></div>
-  <div class="col-md-2"><div class="card kpi"><div class="label">예상 매출 (확정분)</div><div class="value">{{ m.revenue|eok }}</div><div class="small-muted">미확정 {{ m.revenue_unconfirmed }}건</div></div></div>
-  <div class="col-md-2"><div class="card kpi"><div class="label">가중 예상 매출</div><div class="value">{{ m.weighted|eok }}</div><div class="small-muted">성사 확률 입력 {{ m.weighted_n }}건 · 연계 {{ m.cross|eok }} 별도</div></div></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/bo/?type=ALL&new=1"><div class="label">신규 발굴 (최근 {{ new_days }}일)</div><div class="value">{{ new_bos|length }}</div><div class="small-muted">진행 중 전체 {{ m.by_type.values()|sum }}건</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/calendar?view=list"><div class="label">이번 주 일정</div><div class="value">{{ week|length }}</div><div class="small-muted">입찰 마감 14일 내 {{ deadlines|length }}건</div></a></div>
+  <div class="col-md-3"><div class="card kpi"><div class="label">예상 매출 (확정 금액 기준)</div><div class="value">{{ m.revenue|eok }}</div><div class="small-muted">가중 {{ m.weighted|eok }} · 금액 미확정 {{ m.revenue_unconfirmed }}건</div></div></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/approvals"><div class="label">문서 검토·승인 대기</div><div class="value">{{ m.review_wait + m.approval_wait }}</div><div class="small-muted">수정 요청 {{ m.revision }} · 최신화 필요 {{ m.outdated }}</div></a></div>
 </div>
 <div class="row g-3">
   <div class="col-lg-8">
-    <div class="card mb-3"><div class="card-header">오늘 할 일 (우선순위 순)</div>
-      <table class="table table-hover"><thead><tr><th>BO</th><th>유형</th><th>등급</th><th>D-day</th><th>다음 업무</th></tr></thead><tbody>
+    <div class="card mb-3"><div class="card-header">우선 처리할 일</div>
+      <table class="table table-hover mb-0"><thead><tr><th>고객사·사업명</th><th>등급</th><th>D-day</th><th>다음 업무</th></tr></thead><tbody>
       {% for x in acts %}{% set b = x.b %}<tr>
-        <td><a href="/bo/{{ b.id }}">{{ b.client_name }}</a><div class="small-muted">{{ b.bo_code }} · {{ b.title }}</div></td>
-        <td>{{ M.type_badge(b.bo_type) }}</td><td>{{ M.grade(b.grade) }} {{ M.rank(b.rank_status) if b.rank_status != 'RANKED' }}</td>
+        <td>{{ M.type_badge(b.bo_type) }} <a href="/bo/{{ b.id }}">{{ b.client_name }}</a><div class="small-muted">{{ b.title }}</div></td>
+        <td>{{ M.grade(b.grade) }} {{ M.rank(b.rank_status) if b.rank_status != 'RANKED' }}</td>
         <td>{{ M.dday(b.d_day) }}</td>
         <td><a href="{{ x.action[2] }}" class="{{ 'text-danger' if x.action[3] }}">{{ x.action[1] }}</a></td></tr>
-      {% else %}<tr><td colspan="5" class="empty">처리할 업무가 없습니다.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="4" class="empty">처리할 업무가 없습니다.</td></tr>{% endfor %}
       </tbody></table></div>
-    <div class="card"><div class="card-header">상위 BO (활성 순위)</div><table class="table"><tbody>
-      {% for b in top %}<tr><td>{{ M.grade(b.grade) }}</td><td><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> <span class="small-muted">{{ b.title }}</span></td><td>{{ M.type_badge(b.bo_type) }}</td><td>{{ b.score }}점 <span class="small-muted">신뢰도 {{ b.confidence }}%</span></td></tr>
-      {% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between">신규 발굴 <a class="small" href="/bo/?type=ALL&new=1&sort=new">전체 보기</a></div><table class="table table-sm mb-0"><tbody>
+      {% for b in new_bos %}<tr><td><span class="badge bg-danger">NEW</span> {{ M.type_badge(b.bo_type) }}</td><td><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> <span class="small-muted">{{ b.title }}</span></td><td class="small-muted text-nowrap">발굴 {{ b.discovered_at }}</td><td>{{ M.grade(b.grade) }}</td></tr>
+      {% else %}<tr><td class="empty">최근 {{ new_days }}일 내 신규 발굴 건이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <div class="col-lg-4">
-    <div class="card mb-3"><div class="card-header">문서 현황</div><div class="card-body small">
-      <div>검토 대기 <b>{{ m.review_wait }}</b> · 승인 대기 <b>{{ m.approval_wait }}</b> · 수정 요청 <b>{{ m.revision }}</b></div>
-      <div>최신화 필요 <a href="/docs/?flag=outdated"><b>{{ m.outdated }}</b></a> · 발송 준비 가능 <b>{{ m.ready }}</b></div></div></div>
-    <div class="card mb-3"><div class="card-header">BTG 마감 임박 (14일)</div><ul class="list-group list-group-flush small">
-      {% for b in deadlines %}<li class="list-group-item"><a href="/bo/{{ b.id }}">{{ b.title }}</a> {{ M.dday(b.d_day) }}</li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
-    <div class="card mb-3"><div class="card-header">계약 종료 예정 후속 BO (90일)</div><ul class="list-group list-group-flush small">
-      {% for b in expiring %}<li class="list-group-item"><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> {{ M.dday(b.d_day) }}</li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
-    <div class="card mb-3"><div class="card-header">보류·제외 BO</div><ul class="list-group list-group-flush small">
-      {% for b in holds %}<li class="list-group-item"><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> {{ M.rank(b.rank_status) }}<div class="small-muted">{{ (b.sd.hold + b.sd.exclude)|join(', ') if b.sd else '' }}</div></li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between">이번 주 일정 <a class="small" href="/calendar">캘린더</a></div><ul class="list-group list-group-flush small">
+      {% for x in week[:10] %}<li class="list-group-item"><span class="badge text-bg-{{ x.color }}">{{ x.label }}</span> {{ x.date.strftime('%m/%d') }} <a href="{{ x.url }}">{{ x.title }}</a><div class="small-muted">{{ x.sub }}</div></li>
+      {% else %}<li class="list-group-item empty">7일 내 일정 없음</li>{% endfor %}</ul></div>
+    {% if prep %}<div class="card mb-3"><div class="card-header d-flex justify-content-between">선제 준비 대상 (공고 예상) <a class="small" href="/forecast">예측 전체</a></div><ul class="list-group list-group-flush small">
+      {% for f in prep %}<li class="list-group-item"><b>{{ f.client_name }}</b> {{ f.predicted }} 예상 <span class="badge text-bg-info">추정 {{ f.confidence }}%</span><div class="small-muted">{{ f.basis }}</div></li>{% endfor %}</ul></div>{% endif %}
+    <div class="card mb-3"><div class="card-header">보류·참여 불가 (확인 필요)</div><ul class="list-group list-group-flush small">
+      {% for b in holds[:6] %}<li class="list-group-item"><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> {{ M.rank(b.rank_status) }}<div class="small-muted">{{ (b.sd.hold + b.sd.exclude)|join(', ') if b.sd else '' }}</div></li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
     <div class="card"><div class="card-header">내 작성 문서</div><ul class="list-group list-group-flush small">
       {% for d in my_docs %}<li class="list-group-item"><a href="/docs/{{ d.id }}">{{ d.doc_no }}</a> {{ C.DOC_TYPES[d.doc_type] }} {{ M.doc_status(d.status) }}{% if d.needs_update %} <span class="badge text-bg-danger">수정 필요</span>{% endif %}</li>{% else %}<li class="list-group-item empty">없음</li>{% endfor %}</ul></div>
   </div>

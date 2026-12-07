@@ -2,7 +2,7 @@
 {% import "layout/macros.html" as M with context %}
 {% block title %}CSV 일괄 업로드{% endblock %}
 {% block content %}
-<h1 class="page-title mb-1">BO CSV 일괄 업로드</h1>
+<h1 class="page-title mb-1">영업기회 CSV 일괄 업로드</h1>
 <div class="page-sub mb-3">양식을 내려받아 작성한 뒤 업로드하세요. 미리보기에서 오류·중복을 확인하고 등록할 행을 선택합니다. 개인정보 컬럼이 있으면 업로드가 차단됩니다.</div>
 {% if rows is none %}
 <form method="post" enctype="multipart/form-data" class="card card-body">{{ M.csrf() }}

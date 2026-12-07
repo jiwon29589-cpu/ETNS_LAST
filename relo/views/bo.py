@@ -1,15 +1,15 @@
-"""BO 발굴·관리 (PRD v2 1·8-2·8-4): 목록, 등록(직접·공고문 텍스트·CSV), BO 워크스페이스, 비교."""
+"""영업기회 발굴·관리 (PRD v2 1·8-2·8-4): 목록, 등록(직접·공고문 텍스트·CSV), 영업기회 워크스페이스, 비교."""
 import base64
 import json
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from ..auth import LEAD_ROLES, can_edit_bo, has_role, require_bo_write, roles_required, SALES_ROLES
-from ..constants import (BO_TYPES, CHANNELS, COST_CATEGORIES, CROSS_STATUS, DIVISIONS, GRADES, INTERNAL_DOC_TYPES,
+from ..constants import (FAIL_REASONS, NEW_DAYS, BO_TYPES, CHANNELS, COST_CATEGORIES, CROSS_STATUS, DIVISIONS, GRADES, INTERNAL_DOC_TYPES,
                          EXTERNAL_DOC_TYPES, OFFLINE_CHANNELS, RANK_STATUS, REC_LEVELS, REQ_CATEGORIES, SCENARIOS,
                          STAGES, TERMINAL_STAGES)
 from ..db import audit, commit, ex, insert, jload, now_str, parse_date, q, q1, today, update
-from ..si import analysis, biz, curation, estimate, intake, scoring
+from ..si import analysis, biz, curation, estimate, intake, predict, scoring
 from ..si import bo as bo_svc
 from ..si import docs as doc_svc
 from ..si.common import create_task
@@ -18,7 +18,7 @@ from ._util import csv_response, find_pii, to_int, users
 
 bp = Blueprint("bo", __name__, url_prefix="/bo")
 
-SORTS = {"score": "점수 높은 순", "deadline": "마감·종료 임박 순", "revenue": "예상 매출 순", "recent": "최근 등록 순"}
+SORTS = {"score": "점수 높은 순", "new": "최신 발굴 순", "deadline": "마감·종료 임박 순", "revenue": "예상 매출 순"}
 FORM_FIELDS = ("title", "source_channel", "source_url", "source_event", "discovered_at", "purpose", "headcount",
                "headcount_conf", "entry_period", "period_months", "period_conf", "budget", "budget_conf",
                "requirements_text", "evidence", "consult_summary", "follow_up_date", "owner_id", "due_date",
@@ -65,6 +65,10 @@ def list_rows(f):
         args.append(_opt_int(f["owner"]))
     if not f["closed"]:
         sql += " AND b.status != 'CLOSED'"
+    new_from = str(today() - __import__("datetime").timedelta(days=NEW_DAYS))
+    if f.get("new"):
+        sql += " AND b.discovered_at >= ?"
+        args.append(new_from)
     rows = q(sql, tuple(args))
     for r in rows:
         ref = r["deadline"] if r["bo_type"] == "BTG" else r["ct_end"] if r["bo_type"] == "FOLLOWUP" else None
@@ -73,13 +77,14 @@ def list_rows(f):
         r["rev"] = r["proposal_amount"] if r["bo_type"] == "BTG" else r["expected_revenue"]
         r["stage_label"] = dict(STAGES[r["bo_type"]]).get(r["stage"], r["stage"])
         r["sd"] = jload(r["score_detail"], {})
+        r["is_new"] = bool(r["discovered_at"] and r["discovered_at"] >= new_from)
     rank_order = {"RANKED": 0, "HOLD": 1, "EXCLUDED": 2, "CLOSED": 3}
     if f["sort"] == "deadline":
         rows.sort(key=lambda r: (r["d_day"] is None or r["d_day"] < 0, r["d_day"] if r["d_day"] is not None else 9999))
     elif f["sort"] == "revenue":
         rows.sort(key=lambda r: (r["rev"] is None, -(r["rev"] or 0)))
-    elif f["sort"] == "recent":
-        rows.sort(key=lambda r: r["created_at"] or "", reverse=True)
+    elif f["sort"] == "new":
+        rows.sort(key=lambda r: (r["discovered_at"] or "", r["id"]), reverse=True)
     else:
         rows.sort(key=lambda r: (rank_order.get(r["rank_status"], 9), -(r["score"] or 0)))
     return rows
@@ -87,16 +92,38 @@ def list_rows(f):
 
 @bp.route("/")
 def index():
-    f = {k: request.args.get(k, "") for k in ("type", "q", "grade", "rank", "stage", "channel", "owner", "sort", "closed")}
-    f["type"] = f["type"] or "BTB"
-    f["sort"] = f["sort"] if f["sort"] in SORTS else ("deadline" if f["type"] == "BTG" else "score")
+    f = _filters()
     rows = list_rows(f)
+    new_n = sum(1 for r in rows if r["is_new"])
     counts = {t: q1("SELECT COUNT(*) AS n FROM bo WHERE is_deleted = 0 AND status != 'CLOSED' AND bo_type = ?", (t,))["n"]
               for t in BO_TYPES}
     seg = {"BTB": "BTB", "BTG": "BTG"}.get(f["type"], "ALL")
     links = q("SELECT * FROM source_link WHERE is_active = 1 AND (segment = ? OR segment = 'ALL') ORDER BY sort, id", (seg,))
     return render_template("pages/bo_list.html", rows=rows, f=f, counts=counts, sorts=SORTS, links=links,
-                           users=users(SALES_ROLES))
+                           users=users(SALES_ROLES), new_n=new_n, new_days=NEW_DAYS)
+
+
+def _filters():
+    f = {k: request.args.get(k, "") for k in ("type", "q", "grade", "rank", "stage", "channel", "owner", "sort", "closed",
+                                               "new")}
+    f["type"] = f["type"] or "BTB"
+    f["sort"] = f["sort"] if f["sort"] in SORTS else ("deadline" if f["type"] == "BTG" else "score")
+    return f
+
+
+@bp.route("/export.csv")
+def export():
+    rows = list_rows(_filters())
+    out = [[r["bo_code"], BO_TYPES[r["bo_type"]], r["client_name"], r["title"], "NEW" if r["is_new"] else "",
+            r["grade"] or "", r["score"] if r["score"] is not None else "", RANK_STATUS.get(r["rank_status"], ""),
+            r["stage_label"], r["rev"] if r["rev"] is not None else "확인 필요", r["deadline"] or r["ct_end"] or "",
+            r["d_day"] if r["d_day"] is not None else "", CHANNELS.get(r["source_channel"], ""), r["discovered_at"] or "",
+            r["owner_name"] or "미배정", r["next_action"] or ""] for r in rows]
+    audit("EXPORT_CSV", "bo", None, {"rows": len(out)})
+    commit()
+    return csv_response(f"영업기회_{today()}.csv", ["코드", "유형", "고객사·기관", "사업명", "신규", "등급", "점수", "상태",
+                                                  "단계", "예상 매출(원)", "마감·종료일", "D-day", "발굴 경로", "최초 발굴일",
+                                                  "담당", "다음 업무"], out)
 
 
 # ---------------------------------------------------------------- 등록
@@ -126,7 +153,7 @@ def _validate(data, bo_type, client_name, draft):
     if not client_name:
         errs.append("고객사·기관명을 입력하세요.")
     if not data.get("title"):
-        errs.append("사업명(BO 제목)을 입력하세요.")
+        errs.append("사업명(영업기회 제목)을 입력하세요.")
     if draft:
         return errs
     if data.get("source_channel") in OFFLINE_CHANNELS and not (data.get("source_event") or data.get("evidence")):
@@ -158,6 +185,8 @@ def new():
         abort(400)
     if request.method == "GET":
         pre = {"bo_type": bo_type, "discovered_at": str(today()), "owner_id": session["uid"],
+               "client_name": request.args.get("client_name"), "title": request.args.get("title"),
+               "evidence": request.args.get("evidence"),
                "source_channel": "G2B" if bo_type == "BTG" else "CONTRACT" if bo_type == "FOLLOWUP" else "",
                "target_groups": [], "keywords": [], "required_services": [], "requirements": []}
         return render_template("pages/bo_form.html", **_form_ctx(b=pre, bo_type=bo_type, mode="new"))
@@ -191,7 +220,7 @@ def new():
         audit("DUP_CONFIRM", "bo", bid, {"duplicates": [d["bo_code"] for d in dups]})
     analysis.run(bid, session["uid"], "신규 등록")
     if not draft:
-        create_task(f"{client_name} BO 분석 확인 및 다음 업무 진행", data.get("owner_id") or session["uid"], bid,
+        create_task(f"{client_name} 영업기회 분석 확인 및 다음 업무 진행", data.get("owner_id") or session["uid"], bid,
                     "BO_NEW", days=3)
     commit()
     flash(("임시 저장했습니다. 누락 정보를 보완한 뒤 등록을 완료하세요." if draft else "BO를 등록하고 분석을 실행했습니다."), "success")
@@ -289,15 +318,17 @@ def csv_template():
 
 
 # ---------------------------------------------------------------- 워크스페이스
-TABS = [("overview", "개요"), ("fit", "평가·자격"), ("curation", "큐레이션"), ("biz", "견적·사업성"),
-        ("cross", "타 사업부 연계"), ("sales", "영업 활동"), ("docs_in", "내부 문서"), ("docs_ex", "외부 문서"),
-        ("history", "변경 이력")]
+TABS = [("overview", "요약·평가"), ("prepare", "제안 준비"), ("sales", "영업 활동"), ("docs", "문서"),
+        ("history", "이력")]
+TAB_ALIAS = {"fit": "overview", "curation": "prepare", "biz": "prepare", "cross": "prepare", "docs_in": "docs",
+             "docs_ex": "docs"}
 
 
 @bp.route("/<int:bo_id>")
 def detail(bo_id):
     b = _load(bo_id)
     tab = request.args.get("tab", "overview")
+    tab = TAB_ALIAS.get(tab, tab)
     if tab not in dict(TABS):
         tab = "overview"
     recs = curation.items(bo_id)
@@ -312,31 +343,34 @@ def detail(bo_id):
                   "WHERE d.bo_id = ? AND d.is_deleted = 0 ORDER BY d.id", (bo_id,)),
         "contract": q1("SELECT * FROM contract WHERE id = ?", (b["contract_id"],)) if b.get("contract_id") else None,
     }
-    if tab == "fit":
+    ctx["fail_reasons"] = FAIL_REASONS
+    if tab == "overview":
+        ctx["est_pred"] = predict.estimate(b)
+        ctx["likely"] = predict.win_likelihood(b)
+        ctx["nxt"] = predict.next_notice(b["client_name"]) if b["bo_type"] == "BTG" else None
         ctx["hist"] = q("SELECT h.*, u.name AS user_name FROM score_history h LEFT JOIN user u ON u.id = h.user_id "
                         "WHERE h.bo_id = ? ORDER BY h.id DESC LIMIT 20", (bo_id,))
         ctx["caps"] = q("SELECT * FROM company_capability WHERE is_active = 1 ORDER BY category, id")
         ctx["tm"] = curation.task_matrix(b) if b["bo_type"] == "BTG" else []
-    if tab == "curation":
+    if tab == "prepare":
+        ctx["cases"] = predict.case_curation(b)
+        ctx["cross"] = q("SELECT * FROM cross_sell WHERE bo_id = ? ORDER BY id", (bo_id,))
         ctx["mods"] = curation.modules()
         ctx["packages"] = curation.packages(b, recs)
         ctx["tm"] = curation.task_matrix(b) if b["bo_type"] == "BTG" else []
-    if tab == "biz":
-        ctx["mods"] = curation.modules()
+    if tab == "prepare":
         ctx["costs"] = biz.costs(bo_id) or biz.default_costs(b)
         ctx["costs_saved"] = bool(biz.costs(bo_id))
         ctx["scen"] = biz.scenarios(b)
         ctx["est_versions"] = q("SELECT id, version, total, supply_amount, unconfirmed_count, valid_until, created_at "
                                 "FROM bo_estimate WHERE bo_id = ? ORDER BY version DESC", (bo_id,))
         ctx["lines"] = est["lines"] if est else estimate.calculate(estimate.default_lines(bo_id))["lines"]
-    if tab == "cross":
-        ctx["cross"] = q("SELECT * FROM cross_sell WHERE bo_id = ? ORDER BY id", (bo_id,))
     if tab == "sales":
         ctx["activities"] = q("SELECT a.*, u.name AS user_name FROM sales_activity a LEFT JOIN user u ON u.id = a.created_by "
                               "WHERE a.bo_id = ? ORDER BY a.occurred_at DESC, a.id DESC", (bo_id,))
         ctx["tasks"] = q("SELECT t.*, u.name AS assignee_name FROM task t LEFT JOIN user u ON u.id = t.assignee_id "
                          "WHERE t.bo_id = ? ORDER BY t.status DESC, t.due_date", (bo_id,))
-    if tab in ("docs_in", "docs_ex"):
+    if tab == "docs":
         ctx["others"] = q("SELECT id, bo_code, title FROM bo WHERE is_deleted = 0 AND status != 'CLOSED' AND id != ? "
                           "ORDER BY score DESC", (bo_id,))
     if tab == "history":
@@ -369,7 +403,7 @@ def edit(bo_id):
         data["status"] = "ACTIVE"
     diff = bo_svc.save(bo_id, data, session["uid"], fm.get("reason"))
     if diff:
-        analysis.run(bo_id, session["uid"], f"BO 정보 수정: {fm.get('reason')}")
+        analysis.run(bo_id, session["uid"], f"영업기회 정보 수정: {fm.get('reason')}")
     commit()
     flash(f"저장했습니다. 변경 {len(diff)}개 항목" + (" — 평가·추천을 다시 계산했습니다." if diff else ""), "success")
     return redirect(url_for("bo.detail", bo_id=bo_id))
@@ -386,14 +420,19 @@ def stage(bo_id):
     b = _post_guard(bo_id)
     st = request.form.get("stage")
     reason = (request.form.get("reason") or "").strip()
+    fail = request.form.get("fail_reason") or None
     if st in TERMINAL_STAGES and not reason:
         flash("종료·성사·실패 처리에는 사유를 입력해야 합니다.", "warning")
         return redirect(url_for("bo.detail", bo_id=bo_id))
+    if st in ("LOST", "CLOSED") and fail not in FAIL_REASONS:
+        flash("실패·종료 처리에는 표준 실패 사유를 선택해야 합니다 (예측 이력으로 쓰입니다).", "warning")
+        return redirect(url_for("bo.detail", bo_id=bo_id))
     if b["bo_type"] == "BTG" and st in ("GO", "PREPARING", "SUBMITTED") and b["rank_status"] == "EXCLUDED":
-        flash("필수 자격 미충족(EXCLUDED) BO는 참가 결정 단계로 진행할 수 없습니다.", "danger")
+        flash("필수 자격 미충족(참여 불가) 영업기회는 참가 결정 단계로 진행할 수 없습니다.", "danger")
         return redirect(url_for("bo.detail", bo_id=bo_id, tab="fit"))
     try:
-        bo_svc.change_stage(bo_id, st, session["uid"], reason)
+        bo_svc.change_stage(bo_id, st, session["uid"], reason, fail if st != "WON" else None,
+                            (request.form.get("winner") or "").strip() or None, _opt_int(request.form.get("win_amount")))
     except ValueError as e:
         flash(str(e), "danger")
         return redirect(url_for("bo.detail", bo_id=bo_id))
@@ -643,7 +682,7 @@ def doc_new(bo_id):
     if dt not in INTERNAL_DOC_TYPES and dt not in EXTERNAL_DOC_TYPES:
         abort(400)
     if dt in EXTERNAL_DOC_TYPES and b["rank_status"] == "EXCLUDED":
-        flash("제외(EXCLUDED)된 BO는 외부 제안 문서를 만들 수 없습니다.", "danger")
+        flash("참여 불가 영업기회는 외부 제안 문서를 만들 수 없습니다.", "danger")
         return redirect(url_for("bo.detail", bo_id=bo_id, tab="docs_ex"))
     compare = None
     if dt == "MEETING":
@@ -652,7 +691,7 @@ def doc_new(bo_id):
     did = doc_svc.create(bo_id, dt, session["uid"], session.get("name", ""), compare)
     create_task(f"{doc_svc.DOC_TYPES[dt]} 작성 완료 및 검토 요청", session["uid"], bo_id, f"DOC_{did}", days=2, doc_id=did)
     commit()
-    flash("BO 분석 결과를 자동 입력해 문서 초안을 만들었습니다. 내용을 확인하고 수정하세요.", "success")
+    flash("영업기회 분석 결과를 자동 입력해 문서 초안을 만들었습니다. 내용을 확인하고 수정하세요.", "success")
     return redirect(url_for("docs.detail", doc_id=did))
 
 
@@ -672,7 +711,7 @@ def compare():
     ids = [int(x) for x in request.args.getlist("ids") if x.isdigit()][:5]
     bos = [b for b in (bo_svc.get(i) for i in ids) if b]
     if len(bos) < 2:
-        flash("비교할 BO를 2개 이상 선택하세요.", "warning")
+        flash("비교할 영업기회를 2개 이상 선택하세요.", "warning")
         return redirect(url_for("bo.index", type=request.args.get("type", "ALL")))
     for b in bos:
         b["a"] = biz.analyze(b)

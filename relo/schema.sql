@@ -163,6 +163,9 @@ CREATE TABLE IF NOT EXISTS bo (
     -- 결과
     result TEXT,                     -- WON / LOST / DROPPED
     result_reason TEXT,
+    fail_reason TEXT,                -- 표준 실패 사유 코드
+    winner TEXT,                     -- 낙찰·계약 업체 (경쟁사)
+    win_amount INTEGER,              -- 낙찰가·계약 금액
     closed_at TEXT,
     is_virtual INTEGER DEFAULT 1,
     is_deleted INTEGER DEFAULT 0,
@@ -415,6 +418,41 @@ CREATE TABLE IF NOT EXISTS job_state (
     job TEXT PRIMARY KEY,
     last_run TEXT,
     last_result TEXT
+);
+
+-- 과거 공고·영업·계약 이력 (예측·유사 사례 매칭 근거)
+CREATE TABLE IF NOT EXISTS sales_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    segment TEXT,                    -- BTB / BTG
+    client_name TEXT,
+    client_norm TEXT,
+    title TEXT,
+    keywords TEXT,                   -- JSON 목록
+    target_groups TEXT,              -- JSON 목록
+    channel TEXT,
+    published_at TEXT,               -- 공고 게시일·최초 발굴일
+    deadline TEXT,
+    budget INTEGER,
+    headcount INTEGER,
+    period_months INTEGER,
+    services TEXT,                   -- JSON 목록 (계약·제안 서비스)
+    amount INTEGER,                  -- 계약·낙찰 금액
+    result TEXT,                     -- WON / LOST / NOBID
+    fail_reason TEXT,
+    winner TEXT,
+    bo_id INTEGER,
+    source TEXT DEFAULT 'IMPORT',    -- IMPORT / BO
+    is_virtual INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_hist_client ON sales_history(client_norm);
+
+-- 관심 키워드·기관 구독 (신규 영업기회 알림)
+CREATE TABLE IF NOT EXISTS keyword_watch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    keyword TEXT,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

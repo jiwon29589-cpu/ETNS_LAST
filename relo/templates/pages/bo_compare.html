@@ -1,8 +1,8 @@
 {% extends "layout/base.html" %}
 {% import "layout/macros.html" as M with context %}
-{% block title %}BO 비교{% endblock %}
+{% block title %}영업기회 비교{% endblock %}
 {% block content %}
-<h1 class="page-title mb-3">BO 비교</h1>
+<h1 class="page-title mb-3">영업기회 비교</h1>
 <div class="card"><table class="table"><thead><tr><th></th>{% for b in bos %}<th><a href="/bo/{{ b.id }}">{{ b.client_name }}</a><div class="small-muted">{{ b.bo_code }}</div></th>{% endfor %}</tr></thead><tbody>
 <tr><th>유형</th>{% for b in bos %}<td>{{ M.type_badge(b.bo_type) }}</td>{% endfor %}</tr>
 <tr><th>등급·점수</th>{% for b in bos %}<td>{{ M.grade(b.grade) }} {{ b.score }}점 · 신뢰도 {{ b.confidence }}%</td>{% endfor %}</tr>

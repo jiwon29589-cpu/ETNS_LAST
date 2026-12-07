@@ -12,16 +12,27 @@
 <body>
 {% set ep = request.endpoint or '' %}
 <nav class="sidebar">
-  <div class="brand">{% if logo_url %}<img src="{{ logo_url }}" alt="ETNERS" class="etn-logo-img">{% else %}<span class="etn-logo">ETNERS</span>{% endif %}<span class="d-block mt-2">RELO Sales Intelligence</span><small>BTB·BTG BO 발굴 · 영업 의사결정 지원</small></div>
-  <a class="nav-link {{ 'active' if ep == 'dashboard.index' }}" href="/"><i class="bi bi-house"></i><span class="label">홈 · Today's Action</span></a>
-  <a class="nav-link {{ 'active' if ep.startswith('bo.') }}" href="/bo/"><i class="bi bi-radar"></i><span class="label">BO 발굴·관리</span></a>
-  <a class="nav-link {{ 'active' if ep.startswith('pipeline.') }}" href="/pipeline"><i class="bi bi-kanban"></i><span class="label">파이프라인·고객사</span></a>
-  <a class="nav-link {{ 'active' if ep in ('docs.index','docs.detail','docs.text') }}" href="/docs/"><i class="bi bi-file-earmark-text"></i><span class="label">문서 센터</span></a>
-  <a class="nav-link {{ 'active' if ep == 'docs.approvals' }}" href="/approvals"><i class="bi bi-patch-check"></i><span class="label">검토·승인 관리</span></a>
-  <a class="nav-link {{ 'active' if ep.startswith('followup.') }}" href="/followup/"><i class="bi bi-arrow-repeat"></i><span class="label">재계약·추가 영업</span></a>
+  <div class="brand">{% if logo_url %}<img src="{{ logo_url }}" alt="ETNERS" class="etn-logo-img">{% else %}<span class="etn-logo">ETNERS</span>{% endif %}<span class="d-block mt-2">RELO Sales Intelligence</span><small>영업기회 발굴 · 영업 의사결정 지원</small></div>
+  <a class="nav-link {{ 'active' if ep == 'dashboard.index' }}" href="/"><i class="bi bi-house"></i><span class="label">홈 · 오늘 할 일</span></a>
   <a class="nav-link {{ 'active' if ep == 'dashboard.tasks' }}" href="/tasks"><i class="bi bi-check2-square"></i><span class="label">내 할 일</span></a>
+  <div class="nav-section">영업기회 발굴</div>
+  <a class="nav-link {{ 'active' if ep in ('bo.index','bo.detail','bo.compare') }}" href="/bo/"><i class="bi bi-radar"></i><span class="label">신규 공고·영업기회</span></a>
+  {% if has_role('ADMIN','SALES_LEAD','SALES') %}<a class="nav-link {{ 'active' if ep in ('bo.new','bo.parse','bo.upload') }}" href="/bo/parse?bo_type=BTG"><i class="bi bi-plus-square"></i><span class="label">공고·영업기회 등록</span></a>{% endif %}
+  <a class="nav-link {{ 'active' if ep == 'insight.forecast' }}" href="/forecast"><i class="bi bi-graph-up-arrow"></i><span class="label">차기 공고 예측</span></a>
+  <a class="nav-link {{ 'active' if ep == 'insight.watch' }}" href="/watch"><i class="bi bi-bell"></i><span class="label">관심 키워드 알림</span></a>
+  <div class="nav-section">영업 진행</div>
+  <a class="nav-link {{ 'active' if ep == 'pipeline.index' }}" href="/pipeline"><i class="bi bi-kanban"></i><span class="label">파이프라인</span></a>
+  <a class="nav-link {{ 'active' if ep == 'insight.calendar_view' }}" href="/calendar"><i class="bi bi-calendar3"></i><span class="label">영업 캘린더</span></a>
+  <a class="nav-link {{ 'active' if ep in ('pipeline.clients','pipeline.client') }}" href="/clients/"><i class="bi bi-building"></i><span class="label">고객사·기관</span></a>
+  <div class="nav-section">제안·문서</div>
+  <a class="nav-link {{ 'active' if ep in ('docs.index','docs.detail','docs.text','docs.compare') }}" href="/docs/"><i class="bi bi-file-earmark-text"></i><span class="label">문서함</span></a>
+  <a class="nav-link {{ 'active' if ep == 'docs.approvals' }}" href="/approvals"><i class="bi bi-patch-check"></i><span class="label">검토·승인</span></a>
+  <div class="nav-section">계약·후속</div>
+  <a class="nav-link {{ 'active' if ep.startswith('followup.') }}" href="/followup/"><i class="bi bi-arrow-repeat"></i><span class="label">재계약·추가 영업</span></a>
+  {% if has_role('ADMIN','SALES_LEAD') %}<div class="nav-section">팀 관리</div>
+  <a class="nav-link {{ 'active' if ep == 'insight.team' }}" href="/team"><i class="bi bi-people-fill"></i><span class="label">팀장 현황판</span></a>{% endif %}
   {% if has_role('ADMIN','SALES_LEAD') %}
-  <div class="nav-section">환경설정</div>
+  <div class="nav-section">설정</div>
   <a class="nav-link {{ 'active' if ep == 'admin.rules' }}" href="/admin/rules"><i class="bi bi-sliders"></i><span class="label">평가 기준</span></a>
   <a class="nav-link {{ 'active' if ep == 'admin.capabilities' }}" href="/admin/capabilities"><i class="bi bi-award"></i><span class="label">자사 역량</span></a>
   <a class="nav-link {{ 'active' if ep == 'admin.links' }}" href="/admin/links"><i class="bi bi-link-45deg"></i><span class="label">발굴 링크</span></a>
@@ -42,7 +53,7 @@
     <form class="search flex-grow-1" action="/search">
       <div class="input-group input-group-sm">
         <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-        <input class="form-control" name="q" placeholder="고객사명·BO 코드·공고번호 검색">
+        <input class="form-control" name="q" placeholder="고객사·기관명, 영업기회 코드, 공고번호 검색">
       </div>
     </form>
     <span class="badge text-bg-light border text-secondary" title="모든 고객·수치는 가상 데이터입니다. 외부 API·전자결재·메일 발송 연동은 미구현(모의)입니다."><i class="bi bi-database-dash"></i> 가상 데이터 · 모의 결재 · 외부 연동 없음</span>

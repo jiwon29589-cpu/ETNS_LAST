@@ -7,7 +7,7 @@ EXTERNAL_BASE = {"BTB": ["PROPOSAL", "ESTIMATE"], "BTG": ["BID_PROPOSAL"], "FOLL
 
 
 def actions(b):
-    """BO 하나의 다음 업무 목록 (우선순위 순). 각 항목: (코드, 업무, 링크, 차단 여부)."""
+    """영업기회 하나의 다음 업무 목록 (우선순위 순). 각 항목: (코드, 업무, 링크, 차단 여부)."""
     bid = b["id"]
     link = f"/bo/{bid}"
     docs = q("SELECT * FROM sales_doc WHERE bo_id = ? AND is_deleted = 0", (bid,))
@@ -18,7 +18,7 @@ def actions(b):
     if b["status"] == "CLOSED" or b.get("stage") in ("WON", "LOST", "CLOSED"):
         return [("CLOSED", "영업 종료 — 결과·사유 기록 확인", link, False)]
     if b["status"] == "DRAFT":
-        out.append(("DRAFT", "임시 저장 BO — 누락 정보 보완 후 등록 완료", f"{link}/edit", True))
+        out.append(("DRAFT", "임시 저장 영업기회 — 누락 정보 보완 후 등록 완료", f"{link}/edit", True))
     if b["rank_status"] == "EXCLUDED":
         out.append(("EXCLUDED", "필수 자격 미충족 — 참여 제외 확정 또는 자격 재확인", f"{link}?tab=fit", True))
         return out
@@ -33,13 +33,13 @@ def actions(b):
     if b["rank_status"] == "HOLD" and not out:
         out.append(("HOLD", "보류 사유 확인: " + "; ".join(sd.get("hold", [])), f"{link}?tab=fit", True))
     if any(d["needs_update"] for d in docs if d["status"] != "SENT"):
-        out.append(("DOC_UPDATE", "BO 분석 변경 — 관련 문서 최신화 필요", f"{link}?tab=docs_in", False))
+        out.append(("DOC_UPDATE", "영업기회 분석 변경 — 관련 문서 최신화 필요", f"{link}?tab=docs_in", False))
     for d in docs:
         if d["status"] == "REVISION_REQUESTED":
             out.append(("REVISION", f"수정 요청 확인 및 문서 수정 ({d['doc_no']})", f"/docs/{d['id']}", False))
     internal = by_type.get(INTERNAL_BASE[b["bo_type"]], [])
     if not internal:
-        out.append(("INTERNAL_NEW", "BO 분석 완료 — 내부 검토 보고서 생성", f"{link}?tab=docs_in", False))
+        out.append(("INTERNAL_NEW", "영업기회 분석 완료 — 내부 검토 보고서 생성", f"{link}?tab=docs_in", False))
     else:
         if any(d["status"] == "SUBMIT_NEEDED" for d in docs) and not by_type.get("APPROVAL_REQ"):
             out.append(("APPROVAL_REQ", "내부 검토 완료 — 품의서 작성 및 상신", f"{link}?tab=docs_in", False))
@@ -91,7 +91,7 @@ def priority(b):
 
 
 def todays_actions(rows, limit=12):
-    """rows: bo dict 목록(get() 결과). 차단된 BO는 필요한 확인 업무만 표시한다."""
+    """rows: bo dict 목록(get() 결과). 차단된 영업기회는 필요한 확인 업무만 표시한다."""
     out = []
     for b in rows:
         if b.get("rank_status") in ("EXCLUDED", "CLOSED") or b.get("status") == "CLOSED":

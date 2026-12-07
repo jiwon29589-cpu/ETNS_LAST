@@ -1,0 +1,18 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}팀장 현황판{% endblock %}
+{% block content %}
+<div class="mb-3"><h1 class="page-title">팀장 현황판</h1><div class="page-sub">담당자별 진행 건수 · 급한 건 · 예상 매출 · 결재 대기 · 성사/실패 실적을 한눈에 봅니다.</div></div>
+<div class="card mb-3"><table class="table table-hover mb-0">
+<thead><tr><th>담당자</th><th>진행 중</th><th>A등급</th><th>보류·참여 불가</th><th>7일 내 마감</th><th>다음 업무 미정</th><th>예상 매출</th><th>가중 매출</th><th>검토·결재 중 문서</th><th>성사 / 실패</th></tr></thead><tbody>
+{% for r in board %}{% set w = wins.get(r.u.id) %}<tr>
+  <td><b>{{ r.u.name }}</b> <span class="small-muted">{{ C.ROLES.get(r.u.role, '') }}</span></td>
+  <td><a href="/bo/?type=ALL&owner={{ r.u.id or '' }}">{{ r.n }}</a></td><td>{{ r.a }}</td><td>{{ r.hold }}</td>
+  <td class="{{ 'text-danger fw-semibold' if r.urgent }}">{{ r.urgent }}</td><td class="{{ 'text-danger' if r.no_action }}">{{ r.no_action }}</td>
+  <td>{{ r.rev|eok }}</td><td>{{ r.weighted|eok }}</td><td>{{ docs.get(r.u.id, 0) }}</td>
+  <td>{{ (w.won or 0) if w else 0 }} / {{ (w.lost or 0) if w else 0 }}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="card"><div class="card-header">챙겨야 할 건 (7일 내 마감 또는 다음 업무 미정)</div><table class="table table-sm mb-0"><tbody>
+{% for b in stuck %}<tr><td>{{ M.type_badge(b.bo_type) }}</td><td><a href="/bo/{{ b.id }}">{{ b.client_name }}</a> <span class="small-muted">{{ b.title }}</span></td><td>{{ stage_label.get(b.stage, b.stage) }}</td><td>{{ M.dday(b.d_day) }}</td><td>{{ b.owner_name or '미배정' }}</td><td class="small {{ 'text-danger' if not b.next_action }}">{{ b.next_action or '다음 업무 미정' }}</td></tr>
+{% else %}<tr><td class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

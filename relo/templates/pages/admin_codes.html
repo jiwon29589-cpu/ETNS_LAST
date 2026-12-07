@@ -3,7 +3,7 @@
 {% block title %}코드 관리{% endblock %}
 {% block content %}
 <h1 class="page-title mb-1">코드 관리</h1>
-<div class="page-sub mb-3">산업군·기업 규모 코드와 BO 점수 배점(부가값)을 관리합니다. 산업군 배점 최대 15점, 기업 규모 배점 최대 10점.</div>
+<div class="page-sub mb-3">산업군·기업 규모 코드와 영업기회 점수 배점(부가값)을 관리합니다. 산업군 배점 최대 15점, 기업 규모 배점 최대 10점.</div>
 <div class="card mb-3"><div class="card-body"><form method="post" class="row g-2 align-items-end">{{ M.csrf() }}<input type="hidden" name="action" value="add">
   <div class="col-md-2"><label class="form-label">그룹</label><select class="form-select form-select-sm" name="grp"><option value="INDUSTRY">산업군</option><option value="SIZE">기업 규모</option></select></div>
   <div class="col-md-3"><label class="form-label">코드명</label><input class="form-control form-control-sm" name="name" required></div>
@@ -13,5 +13,5 @@
 </form></div></div>
 <form method="post" class="card">{{ M.csrf() }}<table class="table"><thead><tr><th>그룹</th><th>코드명</th><th>배점</th><th>사용</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{ '산업군' if r.grp == 'INDUSTRY' else '기업 규모' }}</td><td><input class="form-control form-control-sm" name="name_{{ r.id }}" value="{{ r.name }}"></td><td style="width:120px"><input class="form-control form-control-sm" name="extra_{{ r.id }}" value="{{ r.extra }}"></td><td><input type="checkbox" class="form-check-input" name="active_{{ r.id }}" {{ 'checked' if r.is_active }}></td></tr>{% endfor %}
-</tbody></table><div class="card-footer bg-white text-end"><button class="btn btn-navy">저장 후 BO 점수 재계산</button></div></form>
+</tbody></table><div class="card-footer bg-white text-end"><button class="btn btn-navy">저장 후 영업기회 점수 재계산</button></div></form>
 {% endblock %}

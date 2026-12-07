@@ -1,4 +1,4 @@
-"""배치 작업: 계약 종료 알림·후속 BO 추천, BTG 마감 점검. 관리자 화면에서 수동 실행하거나 로컬 스케줄러로 매일 실행."""
+"""배치 작업: 계약 종료 알림·후속 영업기회 추천, BTG 마감 점검. 관리자 화면에서 수동 실행하거나 로컬 스케줄러로 매일 실행."""
 import threading
 import time
 from datetime import datetime
@@ -7,7 +7,7 @@ from ..db import audit, commit, now_str, q1, update, insert
 from . import followup
 
 JOBS = {
-    "FOLLOWUP_SCAN": ("계약 종료 알림·후속 BO 추천", followup.scan),
+    "FOLLOWUP_SCAN": ("계약 종료 알림·후속 영업기회 추천", followup.scan),
     "DEADLINE_SCAN": ("BTG 입찰 마감 점검", followup.deadline_scan),
 }
 

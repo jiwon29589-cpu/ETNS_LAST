@@ -11,7 +11,7 @@ ROLES = {
 }
 
 # ---------------------------------------------------------------- BO 유형·단계
-BO_TYPES = {"BTB": "BTB 신규 BO", "BTG": "BTG 입찰 BO", "FOLLOWUP": "기존 고객사 후속 BO"}
+BO_TYPES = {"BTB": "BTB 신규 영업", "BTG": "BTG 입찰 공고", "FOLLOWUP": "기존 고객 후속 영업"}
 BO_TYPE_SHORT = {"BTB": "BTB", "BTG": "BTG", "FOLLOWUP": "후속"}
 
 STAGES = {
@@ -28,13 +28,18 @@ STAGE_LABEL = {t: dict(v) for t, v in STAGES.items()}
 TERMINAL_STAGES = {"WON", "LOST", "CLOSED"}
 
 BO_STATUS = {"DRAFT": "임시 저장", "ACTIVE": "진행", "CLOSED": "종료"}
-RANK_STATUS = {"RANKED": "순위 산정", "HOLD": "보류(HOLD)", "EXCLUDED": "제외(EXCLUDED)", "CLOSED": "마감·종료"}
+RANK_STATUS = {"RANKED": "진행", "HOLD": "보류", "EXCLUDED": "참여 불가", "CLOSED": "마감·종료"}
 GRADES = ["S", "A", "B", "C"]
 GRADE_COLOR = {"S": "danger", "A": "warning", "B": "primary", "C": "secondary"}
 CONF_LEVEL = {"CONFIRMED": "확정", "ESTIMATED": "추정", "UNVERIFIED": "확인 필요"}
 CONF_COLOR = {"CONFIRMED": "success", "ESTIMATED": "info", "UNVERIFIED": "warning"}
 
 RESULTS = {"WON": "성사", "LOST": "실패·미낙찰", "DROPPED": "보류·종료"}
+HIST_RESULTS = {"WON": "수주·계약", "LOST": "실패·미낙찰", "NOBID": "미참여"}
+FAIL_REASONS = {"PRICE": "가격 경쟁력", "QUAL": "참가 자격 미달", "SCORE": "기술·평가 점수", "COMPETITOR": "경쟁사 선정",
+                "BUDGET": "고객 예산 축소·취소", "TIMING": "일정·준비 부족", "NEED": "수요 소멸", "NO_RESPONSE": "고객 무응답",
+                "OTHER": "기타"}
+NEW_DAYS = 7  # 최초 발굴일 기준 NEW 표시 기간(일)
 
 # 발굴 경로 (검색·필터용 속성)
 CHANNELS = {
@@ -100,7 +105,7 @@ END_REASON_STRATEGY = {
 
 # ---------------------------------------------------------------- 문서
 INTERNAL_DOC_TYPES = {
-    "BO_ANALYSIS": "신규 BO 분석 보고서", "TARGET_REVIEW": "영업 대상 검토서", "PROFITABILITY": "사업성·수익성 보고서",
+    "BO_ANALYSIS": "신규 영업기회 분석 보고서", "TARGET_REVIEW": "영업 대상 검토서", "PROFITABILITY": "사업성·수익성 보고서",
     "BTG_REVIEW": "BTG 입찰 참여 검토서", "MEETING": "영업 회의 자료", "APPROVAL_REQ": "영업 품의서",
     "COLLAB_REQ": "타 사업부 협업 요청서", "RENEWAL_REVIEW": "재계약 검토서",
 }

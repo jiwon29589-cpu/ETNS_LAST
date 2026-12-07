@@ -13,7 +13,7 @@
     <div class="text-center mb-4">
       {% if logo_url %}<img src="{{ logo_url }}" alt="ETNERS" style="height:40px">{% else %}<div class="etn-logo" style="font-size:34px">ETNERS</div>{% endif %}
       <h1 class="h5 fw-bold mt-3 mb-1" style="color:#222831">RELO Sales Intelligence</h1>
-      <div class="small-muted">BTB·BTG BO 발굴 및 영업 의사결정 지원 플랫폼</div>
+      <div class="small-muted">영업기회 발굴 및 영업 의사결정 지원 플랫폼</div>
     </div>
     {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, msg in msgs %}<div class="alert alert-{{ cat }} py-2 small">{{ msg }}</div>{% endfor %}{% endwith %}
     <form method="post">

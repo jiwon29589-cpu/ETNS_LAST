@@ -1,0 +1,22 @@
+{% extends "layout/base.html" %}
+{% block title %}차기 공고 예측{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">차기 공고 예측</h1><div class="page-sub">기관별 과거 공고 게시 주기(중앙값)로 다음 공고 시점을 추정하고, 예상일 60일 전부터 선제 준비 대상으로 표시합니다. 이력 {{ n_hist }}건 기준 · 통계 규칙(AI 미사용).</div></div>
+  <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary" href="?days=180">6개월</a><a class="btn btn-outline-secondary" href="?days=365">1년</a></div>
+</div>
+<div class="alert alert-light border small"><i class="bi bi-info-circle"></i> <b>추정</b> 값입니다. 과거 공고가 많고 주기가 일정할수록 신뢰도가 높습니다. 실제 공고가 올라오면 <b>공고 등록</b>으로 확정 정보를 입력하세요.</div>
+<div class="card"><table class="table table-hover mb-0">
+<thead><tr><th>기관</th><th>예상 공고일</th><th>선제 준비</th><th>신뢰도</th><th>과거 공고 근거</th><th>직전 사업·예산</th><th>현재 진행 건</th><th></th></tr></thead><tbody>
+{% for f in rows %}<tr class="{{ 'table-warning' if f.in_prep and not f.open_bo }}">
+  <td><b>{{ f.client_name }}</b></td>
+  <td class="text-nowrap">{{ f.predicted }} <div class="small-muted">{{ '%d일 후'|format(f.d_pred) if f.d_pred >= 0 else '%d일 지남'|format(-f.d_pred) }}</div></td>
+  <td class="text-nowrap">{{ f.prep_from }}{% if f.in_prep %} <span class="badge text-bg-warning">준비 시작</span>{% endif %}</td>
+  <td><span class="badge text-bg-info">추정 {{ f.confidence }}%</span></td>
+  <td class="small">{{ f.basis }}<div class="small-muted">게시 월: {{ f.months|join(', ') }}월</div></td>
+  <td class="small">{{ f.last_title }}<div class="small-muted">{{ f.last_budget|money }}</div></td>
+  <td class="small">{% if f.open_bo %}<a href="/bo/{{ f.open_bo.id }}">{{ f.open_bo.title }}</a>{% else %}<span class="text-muted">없음</span>{% endif %}</td>
+  <td>{% if not f.open_bo and has_role('ADMIN','SALES_LEAD','SALES') %}<a class="btn btn-sm btn-outline-secondary text-nowrap" href="{{ f.new_url }}">사전 영업기회 등록</a>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="8" class="empty">예측할 공고 이력이 없습니다.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

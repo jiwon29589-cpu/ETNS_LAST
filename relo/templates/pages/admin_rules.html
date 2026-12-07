@@ -3,9 +3,9 @@
 {% block title %}평가 기준{% endblock %}
 {% block content %}
 <h1 class="page-title mb-1">평가 기준 <span class="badge text-bg-light border">규칙 v{{ version }}</span></h1>
-<div class="page-sub mb-3">유형별 배점·등급 기준을 바꾸면 규칙 버전이 올라가고 전체 BO를 다시 평가합니다. 변경 이력이 남습니다.</div>
+<div class="page-sub mb-3">유형별 배점·등급 기준을 바꾸면 규칙 버전이 올라가고 전체 영업기회를 다시 평가합니다. 변경 이력이 남습니다.</div>
 <form method="post">{{ M.csrf() }}<div class="row g-3">
-{% for grp, rows in groups.items() %}<div class="col-lg-4"><div class="card h-100"><div class="card-header">{{ {'SCORE_BTB':'BTB 신규 BO 배점','SCORE_BTG':'BTG 입찰 BO 배점','SCORE_FOLLOWUP':'후속 BO 배점','GRADE':'등급·잠정 점수','DOC':'문서·운영'}.get(grp, grp) }}</div><table class="table table-sm"><tbody>
+{% for grp, rows in groups.items() %}<div class="col-lg-4"><div class="card h-100"><div class="card-header">{{ {'SCORE_BTB':'BTB 신규 영업기회 배점','SCORE_BTG':'BTG 입찰 영업기회 배점','SCORE_FOLLOWUP':'후속 영업기회 배점','GRADE':'등급·잠정 점수','DOC':'문서·운영'}.get(grp, grp) }}</div><table class="table table-sm"><tbody>
 {% for r in rows %}<tr><td class="small">{{ r.description }}<div class="small-muted"><code>{{ r.key }}</code></div></td><td style="width:120px"><input class="form-control form-control-sm" name="{{ r.key }}" value="{{ r.value }}"></td></tr>{% endfor %}
 </tbody></table></div></div>{% endfor %}</div>
 <div class="text-end mt-3"><button class="btn btn-navy">저장 및 전체 재평가</button></div></form>

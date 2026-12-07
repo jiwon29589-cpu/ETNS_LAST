@@ -29,7 +29,7 @@ def contract_rows():
 
 
 def suggest_kind(ct):
-    """계약 정보로 후속 BO 유형을 추천한다 (추정)."""
+    """계약 정보로 후속 영업기회 유형을 추천한다 (추정)."""
     svcs = set(json.loads(ct["services_json"] or "[]"))
     if ct.get("segment") == "BTG":
         return "REBID", "유사 후속 공고 예상 (추정) — 신규 입찰 자격 확인 절차 적용"
@@ -45,7 +45,7 @@ def suggest_kind(ct):
 
 
 def scan(user_id=None):
-    """계약 상태 갱신, 종료 90·60·30일 전 알림, 후속 BO 추천 생성."""
+    """계약 상태 갱신, 종료 90·60·30일 전 알림, 후속 영업기회 추천 생성."""
     alerts = made = 0
     days = alert_days()
     for ct in contract_rows():
@@ -74,11 +74,11 @@ def scan(user_id=None):
                 "evidence": why + (f" / 종료 사유: {ct['end_reason']} → {ct['strategy']}" if ct.get("end_reason") else ""),
                 "requirements_text": why, "is_virtual": ct.get("is_virtual", 1)}, user_id)
             from . import analysis
-            analysis.run(bid, user_id, "후속 BO 추천 생성")
-            create_task(f"{ct['client_name']} 후속 BO 검토 ({FOLLOWUP_KINDS[kind]})", ct["owner_id"], bid,
+            analysis.run(bid, user_id, "후속 영업기회 추천 생성")
+            create_task(f"{ct['client_name']} 후속 영업기회 검토 ({FOLLOWUP_KINDS[kind]})", ct["owner_id"], bid,
                         "FOLLOWUP_NEW", days=5)
             made += 1
-    return f"종료 알림 {alerts}건 · 후속 BO 추천 {made}건"
+    return f"종료 알림 {alerts}건 · 후속 영업기회 추천 {made}건"
 
 
 def deadline_scan(user_id=None):

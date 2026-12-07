@@ -1,4 +1,4 @@
-"""BO 분석 일괄 실행: 큐레이션 → (기본 견적) → 평가 → 문서 수정 필요 표시 → 다음 업무."""
+"""영업기회 분석 일괄 실행: 큐레이션 → (기본 견적) → 평가 → 문서 수정 필요 표시 → 다음 업무."""
 from ..db import q1
 from . import bo as bo_svc
 from . import curation, estimate, nba, scoring

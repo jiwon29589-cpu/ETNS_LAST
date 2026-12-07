@@ -145,6 +145,75 @@ CONTRACTS = [  # client, title, package, services, amount, headcount, start(ago)
 ]
 
 
+
+# 과거 영업·공고 이력 (가상) — 예측·유사 사례 근거
+# (기관, 사업명, 게시 월 목록[(연, 월, 일)], 예산, 인원, 기간, 서비스, 결과 목록, 키워드)
+HIST_BTG = [
+    ("(가상) 한국과학기술진흥원", "해외 우수연구자 초청 정착지원 용역", [(2023, 2, 6), (2024, 2, 13), (2025, 2, 10)],
+     [160000000, 170000000, 175000000], [50, 55, 58], 10, ["IMM", "HOU", "SET", "CUL", "EXC"], ["LOST", "WON", "WON"],
+     ["연구원", "초청", "정착"]),
+    ("(가상) 지역혁신재단", "외국인 유학생 지역정착 지원사업", [(2024, 3, 4), (2025, 3, 11)], [80000000, 85000000], [70, 75], 8,
+     ["SET", "CUL"], ["LOST", "WON"], ["유학생", "정착"]),
+    ("(가상) 국제협력청", "초청 연수생 숙소·생활지원 용역", [(2022, 9, 1), (2023, 3, 2), (2023, 9, 4), (2024, 3, 5), (2024, 9, 2), (2025, 3, 4), (2025, 9, 1), (2026, 3, 3)],
+     [45000000, 46000000, 48000000, 48000000, 50000000, 50000000, 52000000, 52000000], [28, 30, 30, 30, 32, 30, 30, 30], 4,
+     ["HOU", "SET", "HOT"], ["WON", "LOST", "WON", "WON", "LOST", "WON", "WON", "LOST"], ["연수생", "숙소"]),
+    ("(가상) 바이오클러스터진흥원", "외국인 연구인력 정착 지원", [(2024, 5, 20), (2025, 5, 19)], [110000000, 115000000], [22, 24], 12,
+     ["IMM", "HOU", "SET", "EXC"], ["LOST", "LOST"], ["연구원", "정착"]),
+    ("(가상) 한국문화교류원", "외국인 문화교류 행사 운영", [(2024, 4, 1), (2025, 4, 7)], [60000000, 65000000], [None, None], 6,
+     ["CUL", "EXC"], ["NOBID", "NOBID"], ["문화교류"]),
+    ("(가상) 서울시글로벌센터", "외국인 주민 정착지원 위탁", [(2023, 12, 4), (2024, 12, 2), (2025, 12, 1)], [65000000, 68000000, 70000000],
+     [90, 95, 100], 12, ["SET", "CUL"], ["WON", "WON", "WON"], ["외국인 주민", "정착"]),
+    ("(가상) 해양과학기술원", "외국인 연구원 생활정착 지원 용역", [(2024, 1, 15), (2025, 1, 20), (2026, 1, 19)],
+     [90000000, 95000000, 98000000], [30, 32, 35], 12, ["IMM", "HOU", "SET"], ["WON", "LOST", "WON"], ["연구원", "정착"]),
+    ("(가상) 국립대학교 국제처", "외국인 교원·연구원 정착지원", [(2023, 7, 3), (2024, 7, 1), (2025, 7, 7)],
+     [55000000, 58000000, 60000000], [20, 22, 25], 12, ["IMM", "HOU", "SET"], ["LOST", "WON", "WON"], ["연구원", "교원"]),
+    ("(가상) 산업인력공단", "외국인 근로자 생활지원 상담", [(2023, 10, 10), (2024, 10, 14), (2025, 10, 13)],
+     [40000000, 42000000, 45000000], [200, 220, 240], 10, ["SET", "HOT"], ["LOST", "LOST", "WON"], ["근로자", "상담"]),
+]
+FAILS = ["PRICE", "SCORE", "COMPETITOR", "PRICE", "QUAL"]
+WINNERS = ["(가상) 글로벌정착서비스", "(가상) 코리아웰컴", "(가상) 한마음리로케이션"]
+HIST_BTB = [  # 고객, 사업명, 시점, 인원, 기간, 서비스, 금액, 결과, 실패 사유, 지원 대상
+    ("(가상) 한빛반도체", "외국인 엔지니어 채용 정착 지원", "2025-04-10", 12, 3, ["IMM", "HOU", "SET"], 43000000, "WON", None, ["외국인 임직원"]),
+    ("(가상) 대한모빌리티", "외국인 임직원 1년 생활지원", "2025-09-01", 15, 12, ["IMM", "HOU", "SET", "HOT"], 96000000, "WON", None, ["외국인 임직원", "동반 가족"]),
+    ("(가상) 테크노바", "초기정착 3개월 집중 케어", "2026-08-20", 10, 3, ["IMM", "HOU", "SET"], 36000000, "WON", None, ["외국인 임직원"]),
+    ("(가상) 에이펙스제약", "외국인 연구원 주거·정착 지원", "2025-06-15", 6, 6, ["HOU", "SET"], 18000000, "WON", None, ["연구원"]),
+    ("(가상) 스타트글로벌", "외국인 임직원 비자 대행", "2025-02-03", 8, 1, ["IMM"], 6400000, "WON", None, ["외국인 임직원"]),
+    ("(가상) 코어엔지니어링", "주재원 초기 정착 지원", "2025-11-12", 4, 3, ["LFT", "HOU", "SET"], 14000000, "LOST", "PRICE", ["주재원", "동반 가족"]),
+    ("(가상) 누리게임즈", "외국인 개발자 채용 정착 지원", "2026-01-08", 15, 3, ["IMM", "HOU", "SET"], 52000000, "LOST", "COMPETITOR", ["외국인 임직원"]),
+    ("(가상) 블루칩전자", "해외 파견 인력 Outbound 지원", "2025-08-05", 10, 2, ["OUT"], 18000000, "WON", None, ["해외 파견 인력"]),
+    ("(가상) 다온화학", "귀국 예정 임직원 Departure 지원", "2025-12-01", 5, 2, ["DEP"], 3000000, "LOST", "NEED", ["귀국 예정자"]),
+    ("(가상) 미래연구원", "연구원 사전 답사 및 주거 지원", "2026-03-02", 4, 6, ["LFT", "HOU"], 10800000, "WON", None, ["연구원", "동반 가족"]),
+    ("(가상) 한결대학교", "외국인 유학생 정착 프로그램", "2025-08-25", 35, 12, ["SET", "CUL"], 30000000, "LOST", "BUDGET", ["유학생"]),
+    ("(가상) 씨앤씨물산", "외국인 임직원 생활정착", "2026-05-11", 7, 6, ["IMM", "SET"], 12000000, "LOST", "NO_RESPONSE", ["외국인 임직원"]),
+]
+
+
+def seed_history():
+    import json as _j
+    from relo.si.bo import normalize_name
+    n = 0
+    for cn, title, dates, budgets, hcs, period, svcs, results, kws in HIST_BTG:
+        for i, ((y, m, dd), bud, hc, res) in enumerate(zip(dates, budgets, hcs, results)):
+            amt = int(bud * 0.88) if res == "WON" else None
+            insert("sales_history", {
+                "segment": "BTG", "client_name": cn, "client_norm": normalize_name(cn), "title": f"{y}년 {title}",
+                "keywords": _j.dumps(kws, ensure_ascii=False), "target_groups": "[]", "channel": "G2B",
+                "published_at": f"{y}-{m:02d}-{dd:02d}", "deadline": f"{y}-{m:02d}-{min(dd + 20, 28):02d}", "budget": bud,
+                "headcount": hc, "period_months": period, "services": _j.dumps(svcs), "amount": amt, "result": res,
+                "fail_reason": FAILS[(n + i) % len(FAILS)] if res == "LOST" else ("TIMING" if res == "NOBID" else None),
+                "winner": "이트너스(자사)" if res == "WON" else (WINNERS[(n + i) % 3] if res == "LOST" else None),
+                "source": "IMPORT", "is_virtual": 1})
+            n += 1
+    for cn, title, dt, hc, per, svcs, amt, res, fr, tg in HIST_BTB:
+        insert("sales_history", {
+            "segment": "BTB", "client_name": cn, "client_norm": normalize_name(cn), "title": title, "keywords": "[]",
+            "target_groups": _j.dumps(tg, ensure_ascii=False), "channel": "REFERRAL", "published_at": dt, "budget": None,
+            "headcount": hc, "period_months": per, "services": _j.dumps(svcs), "amount": amt, "result": res,
+            "fail_reason": fr, "winner": None if res == "WON" else ("(가상) 코리아웰컴" if fr == "COMPETITOR" else None),
+            "source": "IMPORT", "is_virtual": 1})
+    commit()
+
+
 def make_bo(spec, bo_type, admin):
     s = dict(spec)
     owner = s.pop("owner", None)
@@ -191,6 +260,7 @@ def main():
     with app.app_context():
         init_schema()
         base()
+        seed_history()
         U = {u: uid(u) for u, _, _ in USERS}
         admin = U["admin"]
         btb = [make_bo(s, "BTB", admin) for s in BTB]
@@ -202,6 +272,9 @@ def main():
                                 "start_date": d(st), "end_date": d(en), "status": "ACTIVE", "end_reason": reason,
                                 "last_contact_at": d(-120 if reason else -20), "usage_count": usage, "out_of_scope_count": oos,
                                 "owner_id": U["sales01"] if en % 2 else U["sales02"], "is_virtual": 1})
+        commit()
+        insert("keyword_watch", {"user_id": U["sales02"], "keyword": "연구원"})
+        insert("keyword_watch", {"user_id": U["sales01"], "keyword": "유학생"})
         commit()
         followup.scan(admin)
         followup.deadline_scan(admin)

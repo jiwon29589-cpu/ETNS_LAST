@@ -28,7 +28,7 @@ DEFAULT_RULES = (
        ("grade_b", "60", "GRADE", "B 등급 최저 점수 (미만은 C)"),
        ("provisional_ratio", "0.5", "GRADE", "정보 미확인 항목의 잠정 점수 비율 (배점 대비)"),
        ("revenue_full_btb", "100000000", "GRADE", "BTB 예상 매출 만점 기준 (원, 부가세 제외)"),
-       ("revenue_full_fu", "50000000", "GRADE", "후속 BO 예상 추가 매출 만점 기준 (원)"),
+       ("revenue_full_fu", "50000000", "GRADE", "후속 영업기회 예상 추가 매출 만점 기준 (원)"),
        ("margin_full_btg", "25", "GRADE", "BTG 예상 영업이익률 만점 기준 (%)"),
        ("rule_version", "1", "SYSTEM", "평가 규칙 버전")]
 )

@@ -19,7 +19,7 @@ def _load(doc_id):
 
 
 def is_author(d):
-    """작성자 그룹: 문서 작성자 본인 또는 BO 쓰기 권한자."""
+    """작성자 그룹: 문서 작성자 본인 또는 영업기회 쓰기 권한자."""
     if not has_role(*SALES_ROLES):
         return False
     return d["author_id"] == session["uid"] or can_edit_bo({"owner_id": d["bo_owner_id"]})
@@ -63,6 +63,14 @@ def index():
         sql += " AND d.author_id = ?"
         args.append(session["uid"])
     rows = q(sql + " ORDER BY d.updated_at DESC LIMIT 300", tuple(args))
+    if request.args.get("export"):
+        from ..constants import DOC_STATUS, DOC_TYPES
+        from ._util import csv_response
+        return csv_response("문서함.csv", ["문서번호", "구분", "문서 유형", "제목", "고객사·기관", "영업기회", "상태", "작성자",
+                                         "최신화 필요", "수정일"],
+                            [[d["doc_no"], "외부" if d["audience"] == "EXTERNAL" else "내부", DOC_TYPES.get(d["doc_type"], ""),
+                              d["title"], d["client_name"] or "", d["bo_code"], DOC_STATUS.get(d["status"], d["status"]),
+                              d["author_name"] or "", "Y" if d["needs_update"] else "", d["updated_at"]] for d in rows])
     return render_template("pages/docs_list.html", rows=rows, f=f)
 
 
@@ -138,7 +146,7 @@ def refresh(doc_id):
         return redirect(url_for("docs.detail", doc_id=doc_id))
     nv = doc_svc.refresh(d, session["uid"], session.get("name", ""))
     commit()
-    flash(f"최신 BO 분석으로 다시 채웠습니다 (v{nv}). 직접 수정한 내용이 있었다면 다시 확인하세요.", "success")
+    flash(f"최신 영업기회 분석으로 다시 채웠습니다 (v{nv}). 직접 수정한 내용이 있었다면 다시 확인하세요.", "success")
     return redirect(url_for("docs.detail", doc_id=doc_id))
 
 

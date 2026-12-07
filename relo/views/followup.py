@@ -1,4 +1,4 @@
-"""재계약·추가 영업 (PRD v2 5장): 계약 종료 예정, 후속 BO 추천, 타 사업부 연계."""
+"""재계약·추가 영업 (PRD v2 5장): 계약 종료 예정, 후속 영업기회 추천, 타 사업부 연계."""
 from flask import Blueprint, flash, redirect, render_template, session, url_for
 
 from ..auth import LEAD_ROLES, roles_required

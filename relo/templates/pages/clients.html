@@ -2,9 +2,9 @@
 {% block title %}고객사{% endblock %}
 {% block content %}
 <h1 class="page-title mb-1">고객사·기관 영업 관리</h1>
-<div class="page-sub mb-3">고객사 1곳에 여러 BO가 연결됩니다.</div>
+<div class="page-sub mb-3">고객사 1곳에 여러 영업기회가 연결됩니다.</div>
 <form class="mb-2 d-flex gap-2" style="max-width:420px"><input class="form-control form-control-sm" name="q" value="{{ kw }}" placeholder="고객사명"><button class="btn btn-sm btn-navy">검색</button></form>
-<div class="card"><table class="table table-hover"><thead><tr><th>코드</th><th>고객사·기관</th><th>구분</th><th>산업·규모</th><th>BO</th><th>계약</th></tr></thead><tbody>
+<div class="card"><table class="table table-hover"><thead><tr><th>코드</th><th>고객사·기관</th><th>구분</th><th>산업·규모</th><th>영업기회</th><th>계약</th></tr></thead><tbody>
 {% for c in rows %}<tr><td class="small">{{ c.client_code }}</td><td><a href="/clients/{{ c.id }}">{{ c.name }}</a>{% if c.is_virtual %} <span class="badge text-bg-light border">가상</span>{% endif %}</td><td>{{ c.segment }}</td><td class="small">{{ c.industry or '-' }} · {{ c.size or '-' }}</td><td>{{ c.bo_n }}</td><td>{{ c.ct_n }}</td></tr>
 {% else %}<tr><td colspan="6" class="empty">없음</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

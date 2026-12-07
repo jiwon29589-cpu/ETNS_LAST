@@ -34,8 +34,8 @@ def create_app(config_object="config.Config", start_scheduler=None):
             migrate()
 
     from .auth import bp as auth_bp
-    from .views import admin, bo, dashboard, docs, followup, pipeline
-    for b in (auth_bp, dashboard.bp, bo.bp, pipeline.bp, docs.bp, followup.bp, admin.bp):
+    from .views import admin, bo, dashboard, docs, followup, insight, pipeline
+    for b in (auth_bp, dashboard.bp, bo.bp, pipeline.bp, docs.bp, followup.bp, insight.bp, admin.bp):
         app.register_blueprint(b)
 
     PUBLIC = {"auth.login", "static"}

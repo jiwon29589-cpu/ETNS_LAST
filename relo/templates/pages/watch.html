@@ -1,0 +1,15 @@
+{% extends "layout/base.html" %}
+{% import "layout/macros.html" as M with context %}
+{% block title %}관심 키워드{% endblock %}
+{% block content %}
+<div class="mb-3"><h1 class="page-title">관심 키워드·기관</h1><div class="page-sub">키워드나 기관명을 구독하면, 그 단어가 들어간 신규 영업기회가 등록될 때 알림을 받습니다.</div></div>
+<form method="post" class="card card-body mb-3 py-2">{{ M.csrf() }}<div class="d-flex gap-2">
+  <input class="form-control form-control-sm" name="keyword" maxlength="40" placeholder="예) 주재원, 해외 파견, 한국수출입은행" required>
+  <button class="btn btn-sm btn-navy text-nowrap">구독 추가</button></div></form>
+<div class="row g-3">{% for w in rows %}
+  <div class="col-md-6"><div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-bell"></i> {{ w.keyword }}</span>
+    <form method="post" action="/watch/{{ w.id }}/delete">{{ M.csrf() }}<button class="btn btn-sm btn-link text-danger p-0">해제</button></form></div>
+    <ul class="list-group list-group-flush small">{% for b in w.hits %}<li class="list-group-item">{{ M.type_badge(b.bo_type) }} <a href="/bo/{{ b.id }}">{{ b.client_name }}</a> {{ b.title }} <span class="small-muted">{{ b.discovered_at }}</span></li>
+    {% else %}<li class="list-group-item empty">현재 해당 영업기회 없음</li>{% endfor %}</ul></div></div>
+{% else %}<div class="col-12"><div class="empty">구독한 키워드가 없습니다.</div></div>{% endfor %}</div>
+{% endblock %}

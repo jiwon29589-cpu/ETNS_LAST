@@ -84,7 +84,7 @@ def _sec(title, body):
 
 def _estimate_table(e):
     if not e:
-        return "견적이 아직 없습니다. BO 워크스페이스의 '사업성·매출' 탭에서 견적을 먼저 산출하세요."
+        return "견적이 아직 없습니다. 영업기회 워크스페이스의 '사업성·매출' 탭에서 견적을 먼저 산출하세요."
     rows = ["서비스 | 과금 단위 | 단가 | 인원 | 기간(개월) | 횟수·건수 | 금액"]
     for ln in e["lines"]:
         rows.append(" | ".join([ln["module_name"], ln.get("unit_label") or "", won(ln["unit_price"]),
@@ -145,7 +145,7 @@ def external_sections(doc_type, x):
 def internal_sections(doc_type, ic, compare=None):
     b, a, e = ic["b"], ic["biz"], ic["est"]
     sd = b["sd"] or {}
-    purpose = {"BO_ANALYSIS": "신규 BO의 수요·적합도·사업성을 분석하고 영업 착수 여부를 결정한다.",
+    purpose = {"BO_ANALYSIS": "신규 영업기회의 수요·적합도·사업성을 분석하고 영업 착수 여부를 결정한다.",
                "TARGET_REVIEW": "영업 대상 선정 여부를 검토한다.",
                "PROFITABILITY": "예상 매출·원가·영업이익률을 검토해 수주 시 수익성을 판단한다.",
                "BTG_REVIEW": "공고의 참가 자격·과업 적합도·사업성을 검토해 입찰 참여 여부를 결정한다.",
@@ -165,9 +165,9 @@ def internal_sections(doc_type, ic, compare=None):
                                     ", ".join(DIVISIONS[x["division"]] for x in c["cross"]) or "-"]))
         best = max(compare, key=lambda c: c["b"]["score"] or 0)["b"]
         return [_sec("보고 목적", purpose), _sec("작성자·일자", f"{{author}} · {today()}"),
-                _sec("복수 BO 비교", "\n".join(rows)),
-                _sec("종합 의견", f"점수 기준 최우선 BO는 {best['bo_code']} ({best['client_name']})입니다. 자격·사업성 확인 필요 항목을 해소한 뒤 착수하는 것을 권고합니다."),
-                _sec("의사결정 요청 사항", "1) 우선 착수 BO 확정 2) 담당자·일정 확정 3) 보류 BO 재검토 시점 결정")]
+                _sec("복수 영업기회 비교", "\n".join(rows)),
+                _sec("종합 의견", f"점수 기준 최우선 영업기회는 {best['bo_code']} ({best['client_name']})입니다. 자격·사업성 확인 필요 항목을 해소한 뒤 착수하는 것을 권고합니다."),
+                _sec("의사결정 요청 사항", "1) 우선 착수 영업기회 확정 2) 담당자·일정 확정 3) 보류 영업기회 재검토 시점 결정")]
     score_rows = ["평가 항목 | 점수 | 배점 | 근거"] + [
         f"{i['label']} | {i['points']} | {i['max']} | {i['note']}" for i in sd.get("items", [])]
     rec_rows = ["서비스 | 구분 | 근거"] + [f"{r['module_name']} | {REC_LEVELS[r['level']]} | {r['rationale'] or ''}"
@@ -239,7 +239,7 @@ def _opinion(ic):
         return "필수 자격 미충족으로 활성 순위에서 제외됨. 참여를 권고하지 않음."
     if b["rank_status"] == "HOLD":
         return "확인 필요 사항 해소 전까지 보류. 확인 후 재평가 권고."
-    return f"{b['grade']}등급 BO로 {'우선 착수' if b['grade'] in ('S', 'A') else '일정 여유 시 착수'}를 권고함. 확인 필요 사항: {', '.join(sd.get('checks', [])) or '없음'}"
+    return f"{b['grade']}등급 영업기회로 {'우선 착수' if b['grade'] in ('S', 'A') else '일정 여유 시 착수'}를 권고함. 확인 필요 사항: {', '.join(sd.get('checks', [])) or '없음'}"
 
 
 def generate(doc_type, bo_id, user_name="", doc_no=None, compare_ids=None):
@@ -325,7 +325,7 @@ DOC_EDITABLE_STATES = {"WRITING", "WRITTEN", "REVISION_REQUESTED", "REVISED"}
 
 
 def refresh(d, user_id, user_name=""):
-    """최신 BO 분석으로 다시 채운다 (수정 필요 해소). 승인본은 보존하고 새 버전을 만든다."""
+    """최신 영업기회 분석으로 다시 채운다 (수정 필요 해소). 승인본은 보존하고 새 버전을 만든다."""
     compare = jload(d["compare_bo_ids"], None)
     title, secs = generate(d["doc_type"], d["bo_id"], user_name, d["doc_no"], compare)
     est = estimate.latest(d["bo_id"]) if d["doc_type"] in ESTIMATE_DOCS else None
@@ -341,7 +341,7 @@ def refresh(d, user_id, user_name=""):
     update("sales_doc", d["id"], {"version": nv, "title": title, "status": status, "needs_update": 0,
                                   "update_reason": None, "estimate_id": est["id"] if est else d["estimate_id"],
                                   "updated_at": now_str()})
-    _event(d["id"], nv, d["status"], status, "REFRESH", "최신 BO 분석 반영", user_id)
+    _event(d["id"], nv, d["status"], status, "REFRESH", "최신 영업기회 분석 반영", user_id)
     return nv
 
 
@@ -428,7 +428,7 @@ def send_checks(d):
         "" if d["status"] == "APPROVED" else DOC_STATUS.get(d["status"]))
     chk(d["approved_version"] == d["version"], "최신 승인 버전 발송",
         f"현재 v{d['version']}, 승인 v{d['approved_version'] or '-'}")
-    chk(not d["needs_update"], "BO 분석 변경 반영", d.get("update_reason") or "")
+    chk(not d["needs_update"], "영업기회 분석 변경 반영", d.get("update_reason") or "")
     chk(d["status"] != "REVISION_REQUESTED", "수정 요청 없음")
     hits = confidential_hits(d["sections"])
     chk(not hits, "내부 기밀정보 미포함", ", ".join(hits))

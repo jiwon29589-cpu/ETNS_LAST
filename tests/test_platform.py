@@ -205,3 +205,77 @@ def test_audit_log_immutable(app):
     with app.app_context():
         with pytest.raises(Exception):
             ex("DELETE FROM audit_log")
+
+
+# ---- 이력 기반 예측·캘린더·결과 표준화 ----
+def test_new_pages_and_exports(app):
+    c = login(app, "lead01")
+    for u in ("/calendar", "/calendar?view=list", "/calendar?ym=2027-02", "/forecast", "/team", "/watch",
+              "/bo/?type=ALL&new=1", "/bo/export.csv", "/docs/?export=1", "/calendar/export.csv"):
+        assert c.get(u).status_code == 200, u
+    assert login(app, "sales01").get("/team").status_code == 403
+    csv = c.get("/bo/export.csv?type=ALL").get_data(as_text=True)
+    assert "최초 발굴일" in csv and "확인 필요" in csv
+
+
+def test_new_badge_by_discovered_date(app):
+    from datetime import timedelta
+    from relo.db import today
+    with app.app_context():
+        n = qv("SELECT COUNT(*) FROM bo WHERE is_deleted = 0 AND status != 'CLOSED' AND discovered_at >= ?",
+               (str(today() - timedelta(days=7)),))
+    html = login(app, "admin").get("/bo/?type=ALL&new=1").get_data(as_text=True)
+    assert html.count(">NEW</span>") == n
+
+
+def test_predictions_have_basis_and_confidence(app):
+    from relo.si import bo as bo_svc
+    from relo.si import predict
+    with app.test_request_context():
+        bid = qv("SELECT b.id FROM bo b JOIN client c ON c.id = b.client_id WHERE c.name = '(가상) 한국과학기술진흥원'")
+        b = bo_svc.get(bid)
+        est = predict.estimate(b)
+        assert est["n"] >= 2 and est["same_client"] and est["basis"] and 0 < est["confidence"] <= 90
+        assert est["budget"]["min"] <= est["budget"]["mid"] <= est["budget"]["max"]
+        nx = predict.next_notice(b["client_name"])
+        assert nx and nx["n"] == 3 and 300 <= nx["cycle_days"] <= 400 and nx["prep_from"] < nx["predicted"]
+        lk = predict.win_likelihood(b)
+        assert 0 < lk["pct"] < 100 and lk["factors"]
+        fc = predict.forecasts(365)
+        assert fc == sorted(fc, key=lambda f: f["predicted"])
+    html = login(app, "admin").get(f"/bo/{bid}").get_data(as_text=True)
+    assert "과거 이력 기반 추정" in html and "추정 · 신뢰도" in html and "확정" in html
+
+
+def test_lost_requires_standard_reason_and_feeds_history(app):
+    c = login(app, "admin")
+    with app.app_context():
+        bid = qv("SELECT id FROM bo WHERE bo_type = 'BTG' AND status != 'CLOSED' AND rank_status != 'EXCLUDED' "
+                 "ORDER BY id DESC")
+        btb = qv("SELECT id FROM bo WHERE bo_type = 'BTB' AND status != 'CLOSED' ORDER BY id DESC")
+        before = qv("SELECT COUNT(*) FROM sales_history")
+    post(c, f"/bo/{bid}/stage", stage="LOST", reason="가격 차이")
+    with app.app_context():
+        assert q1("SELECT stage FROM bo WHERE id = ?", (bid,))["stage"] != "LOST"
+    post(c, f"/bo/{bid}/stage", stage="LOST", reason="가격 차이", fail_reason="PRICE", winner="(가상) 경쟁사",
+         win_amount="12000000")
+    with app.app_context():
+        b = q1("SELECT * FROM bo WHERE id = ?", (bid,))
+        assert b["result"] == "LOST" and b["fail_reason"] == "PRICE" and b["winner"] == "(가상) 경쟁사"
+        h = q1("SELECT * FROM sales_history WHERE bo_id = ?", (bid,))
+        assert h and h["result"] == "LOST" and h["fail_reason"] == "PRICE"
+        assert qv("SELECT COUNT(*) FROM sales_history") == before + 1
+    post(c, f"/bo/{btb}/stage", stage="CLOSED", reason="경쟁사 선정", fail_reason="COMPETITOR")
+    with app.app_context():
+        assert q1("SELECT result FROM sales_history WHERE bo_id = ?", (btb,))["result"] == "LOST"
+
+
+def test_keyword_watch_notifies_on_new_bo(app):
+    from relo.si import bo as bo_svc
+    c = login(app, "sales02")
+    post(c, "/watch", keyword="극지연구")
+    with app.test_request_context():
+        uid = qv("SELECT id FROM user WHERE username = 'sales02'")
+        bo_svc.create({"bo_type": "BTB", "client_name": "(가상) 극지연구센터", "title": "극지연구 인력 정착 지원",
+                       "discovered_at": "2026-12-01"}, uid)
+        assert qv("SELECT COUNT(*) FROM notification WHERE user_id = ? AND title LIKE '%극지연구%'", (uid,)) == 1

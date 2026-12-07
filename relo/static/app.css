@@ -121,3 +121,13 @@ a { color: var(--etn-2); }
 .grade-S { background: #D9560F; } .grade-A { background: #F28C38; } .grade-B { background: #4A6FA5; } .grade-C { background: #9aa5b1; }
 .form-control:focus, .form-select:focus { border-color: #f5a573; box-shadow: 0 0 0 .2rem rgba(242,107,33,.18); }
 .login-bg { background: linear-gradient(135deg, #F26B21, #F28C38 55%, #FFB27A); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+
+/* 영업 캘린더 */
+.cal td { vertical-align: top; height: 112px; width: 14.28%; padding: 4px; font-size: 12px; }
+.cal .cal-out { background: #fafafa; color: #aaa; }
+.cal .cal-today { background: #FFF4EC; }
+.cal .cal-d { font-weight: 600; margin-bottom: 2px; }
+.cal .cal-ev { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; text-decoration: none; line-height: 1.5; }
+.cal .cal-ev:hover { text-decoration: underline; }
+.sidebar .nav-section { font-size: 11px; letter-spacing: .02em; opacity: .7; margin-top: 10px; }
+a.kpi:hover { border-color: var(--etn, #F26B21); }

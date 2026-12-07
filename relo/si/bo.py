@@ -34,7 +34,7 @@ def get(bo_id):
 
 
 def d_day(b):
-    """BTG 마감일 또는 후속 BO 계약 종료일까지 남은 일수."""
+    """BTG 마감일 또는 후속 영업기회 계약 종료일까지 남은 일수."""
     ref = b.get("deadline")
     if b.get("bo_type") == "FOLLOWUP" and b.get("contract_id"):
         ct = q1("SELECT end_date FROM contract WHERE id = ?", (b["contract_id"],))
@@ -119,7 +119,8 @@ BO_COLUMNS = ("title", "status", "stage", "source_channel", "source_url", "sourc
               "requirements_text", "evidence", "consult_summary", "follow_up_date", "owner_id", "next_action",
               "due_date", "notice_no", "deadline", "task_summary", "eval_criteria", "submit_docs",
               "contract_method", "notice_status", "prep_days", "contract_id", "followup_kind",
-              "expected_revenue", "win_prob", "proposal_amount", "is_virtual")
+              "expected_revenue", "win_prob", "proposal_amount", "is_virtual", "fail_reason", "winner",
+              "win_amount")
 
 
 def _clean(data):
@@ -134,7 +135,7 @@ def _clean(data):
 
 
 def create(data, user_id=None):
-    """BO 등록. data에는 client_name·bo_type·title 등 공통 필드를 넣는다."""
+    """영업기회 등록. data에는 client_name·bo_type·title 등 공통 필드를 넣는다."""
     seg = "BTG" if data["bo_type"] == "BTG" else "BTB"
     cid = data.get("client_id")
     if not cid:
@@ -155,7 +156,19 @@ def create(data, user_id=None):
         add_source(bo_id, data.get("source_channel"), data.get("source_url"), data.get("source_event"),
                    data.get("discovered_at"), (data.get("evidence") or "")[:500])
     audit("CREATE", "bo", bo_id, {"type": data["bo_type"], "title": data["title"]})
+    notify_watchers(bo_id, data)
     return bo_id
+
+
+def notify_watchers(bo_id, data):
+    """관심 키워드·기관 구독자에게 신규 영업기회 알림."""
+    from .common import notify
+    text = " ".join(str(data.get(k) or "") for k in ("client_name", "title", "requirements_text", "task_summary", "evidence"))
+    text += " " + " ".join(data.get("keywords") or [] if isinstance(data.get("keywords"), list) else [])
+    for w in q("SELECT * FROM keyword_watch"):
+        if w["keyword"] and w["keyword"] in text:
+            notify(w["user_id"], "WATCH", f"[관심 키워드 '{w['keyword']}'] 신규 영업기회: {data.get('client_name')} — {data.get('title')}",
+                   f"/bo/{bo_id}", f"WATCH:{bo_id}:{w['id']}")
 
 
 def save(bo_id, data, user_id=None, reason=None):
@@ -171,7 +184,7 @@ def save(bo_id, data, user_id=None, reason=None):
     return diff
 
 
-def change_stage(bo_id, stage, user_id=None, reason=None):
+def change_stage(bo_id, stage, user_id=None, reason=None, fail_reason=None, winner=None, win_amount=None):
     b = q1("SELECT * FROM bo WHERE id = ?", (bo_id,))
     valid = [s for s, _ in stages(b["bo_type"])]
     if stage not in valid:
@@ -179,15 +192,42 @@ def change_stage(bo_id, stage, user_id=None, reason=None):
     data = {"stage": stage, "updated_at": now_str()}
     if stage in TERMINAL_STAGES:
         data.update({"result": {"WON": "WON", "LOST": "LOST"}.get(stage, "DROPPED"), "result_reason": reason,
-                     "closed_at": now_str(), "status": "CLOSED"})
+                     "closed_at": now_str(), "status": "CLOSED", "fail_reason": fail_reason, "winner": winner,
+                     "win_amount": win_amount})
     elif b["status"] == "CLOSED":
         data.update({"status": "ACTIVE", "result": None, "closed_at": None})
     update("bo", bo_id, data)
-    audit("STAGE", "bo", bo_id, {"from": b["stage"], "to": stage, "reason": reason})
+    audit("STAGE", "bo", bo_id, {"from": b["stage"], "to": stage, "reason": reason, "fail_reason": fail_reason})
+    if stage in TERMINAL_STAGES:
+        record_history(bo_id)
+
+
+def record_history(bo_id):
+    """종료된 영업기회를 이력 DB에 적재한다 (예측 근거로 재사용)."""
+    from ..db import ex
+    b = get(bo_id)
+    if not b or b.get("is_deleted"):
+        return
+    ex("DELETE FROM sales_history WHERE bo_id = ? AND source = 'BO'", (bo_id,))
+    recs = q("SELECT module_code FROM bo_recommendation WHERE bo_id = ? AND level IN ('REQUIRED','OPTIONAL')", (bo_id,))
+    result = {"WON": "WON", "LOST": "LOST"}.get(b["result"])
+    if not result:  # 종료(CLOSED): 경쟁·가격·평가로 진 건은 실패, 그 밖은 미참여
+        result = "LOST" if b.get("fail_reason") in ("PRICE", "SCORE", "COMPETITOR", "NO_RESPONSE", "BUDGET") else "NOBID"
+    amount = b.get("win_amount") if result == "WON" and b.get("win_amount") else (
+        b.get("proposal_amount") if b["bo_type"] == "BTG" else b.get("expected_revenue"))
+    insert("sales_history", {
+        "segment": "BTG" if b["bo_type"] == "BTG" else "BTB", "client_name": b["client_name"],
+        "client_norm": normalize_name(b["client_name"]), "title": b["title"], "keywords": jdump(b["keywords"]),
+        "target_groups": jdump(b["target_groups"]), "channel": b.get("source_channel"),
+        "published_at": b.get("discovered_at"), "deadline": b.get("deadline"), "budget": b.get("budget"),
+        "headcount": b.get("headcount"), "period_months": b.get("period_months"),
+        "services": jdump([r["module_code"] for r in recs]), "amount": amount, "result": result,
+        "fail_reason": b.get("fail_reason"), "winner": b.get("winner"), "bo_id": bo_id, "source": "BO",
+        "is_virtual": b.get("is_virtual", 1)})
 
 
 def mark_docs_outdated(bo_id, reason):
-    """BO 분석(평가·큐레이션·견적·사업성)이 바뀌면 관련 문서를 '수정 필요'로 표시한다. 기존 문서는 덮어쓰지 않는다."""
+    """영업기회 분석(평가·큐레이션·견적·사업성)이 바뀌면 관련 문서를 '수정 필요'로 표시한다. 기존 문서는 덮어쓰지 않는다."""
     rows = q("SELECT id FROM sales_doc WHERE bo_id = ? AND is_deleted = 0 AND status != 'SENT'", (bo_id,))
     for r in rows:
         update("sales_doc", r["id"], {"needs_update": 1, "update_reason": reason, "updated_at": now_str()})

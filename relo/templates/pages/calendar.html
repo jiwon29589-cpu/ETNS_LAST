@@ -1,0 +1,43 @@
+{% extends "layout/base.html" %}
+{% block title %}영업 캘린더{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="page-title">영업 캘린더</h1><div class="page-sub">입찰 마감 · 제안서 제출 · 계약 종료 · 후속 일정 · 할 일 · 차기 공고 예상을 한 화면에서 봅니다.</div></div>
+  <div class="d-flex gap-2">
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary {{ 'active' if view == 'month' }}" href="?view=month&ym={{ first.strftime('%Y-%m') }}{{ '&mine=1' if mine }}">월간</a>
+      <a class="btn btn-outline-secondary {{ 'active' if view == 'list' }}" href="?view=list{{ '&mine=1' if mine }}">90일 목록</a>
+    </div>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary {{ 'active' if not mine }}" href="?view={{ view }}&ym={{ first.strftime('%Y-%m') }}">전체</a>
+      <a class="btn btn-outline-secondary {{ 'active' if mine }}" href="?view={{ view }}&ym={{ first.strftime('%Y-%m') }}&mine=1">내 일정</a>
+    </div>
+    <a class="btn btn-sm btn-outline-secondary" href="/calendar/export.csv{{ '?mine=1' if mine }}"><i class="bi bi-download"></i> 엑셀(CSV)</a>
+  </div>
+</div>
+<form class="mb-2 small d-flex flex-wrap gap-2 align-items-center"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="ym" value="{{ first.strftime('%Y-%m') }}">{% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
+  {% for k, (lbl, color) in kind_meta.items() %}<label class="badge text-bg-{{ color }} fw-normal"><input type="checkbox" name="kind" value="{{ k }}" {{ 'checked' if not kinds or k in kinds }} onchange="this.form.submit()"> {{ lbl }}</label>{% endfor %}
+  <span class="small-muted">· 공고 예상은 과거 공고 주기로 추정한 날짜입니다 (확정 아님).</span>
+</form>
+{% if view == 'month' %}
+<div class="d-flex align-items-center gap-3 mb-2">
+  <a class="btn btn-sm btn-light" href="?view=month&ym={{ prev_m }}{{ '&mine=1' if mine }}"><i class="bi bi-chevron-left"></i></a>
+  <h5 class="mb-0">{{ first.year }}년 {{ first.month }}월</h5>
+  <a class="btn btn-sm btn-light" href="?view=month&ym={{ next_m }}{{ '&mine=1' if mine }}"><i class="bi bi-chevron-right"></i></a>
+  <a class="btn btn-sm btn-link" href="?view=month{{ '&mine=1' if mine }}">오늘</a>
+</div>
+<div class="card"><table class="table table-bordered mb-0 cal">
+  <thead><tr>{% for w in ['월','화','수','목','금','토','일'] %}<th class="text-center {{ 'text-danger' if w == '일' }}">{{ w }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for wk in weeks %}<tr>{% for d in wk %}
+    <td class="{{ 'cal-out' if d.month != first.month }} {{ 'cal-today' if d == t }}">
+      <div class="cal-d">{{ d.day }}</div>
+      {% for x in by_day.get(d, [])[:5] %}<a class="cal-ev border-{{ x.color }}" href="{{ x.url }}" title="{{ x.label }} · {{ x.title }} {{ x.sub }}"><span class="text-{{ x.color }}">●</span> {{ x.label }} · {{ x.title }}</a>{% endfor %}
+      {% if by_day.get(d, [])|length > 5 %}<div class="small-muted">+{{ by_day[d]|length - 5 }}건</div>{% endif %}
+    </td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<div class="card"><table class="table table-hover mb-0"><thead><tr><th>일자</th><th>D-day</th><th>구분</th><th>대상</th><th>내용</th></tr></thead><tbody>
+{% for x in ev %}<tr><td class="text-nowrap">{{ x.date }}</td><td>{{ (x.date - t).days }}일 후</td><td><span class="badge text-bg-{{ x.color }}">{{ x.label }}</span></td><td><a href="{{ x.url }}">{{ x.title }}</a></td><td class="small">{{ x.sub }}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">90일 이내 일정이 없습니다.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+{% endblock %}
